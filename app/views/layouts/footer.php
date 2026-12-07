@@ -1,3 +1,4 @@
+<?php $base = defined('BASE_URL') ? BASE_URL : ''; ?>
 </main>
 </div> <!-- đóng vùng thân trang -->
 
@@ -12,7 +13,7 @@
       <div class="col-md-3">
         <h6 class="text-white">Liên kết</h6>
         <ul class="list-unstyled small mb-0">
-          <li><a href="<?= defined('BASE_URL') ? BASE_URL : '' ?>index.php">Trang chủ</a></li>
+          <li><a href="<?= $base ?>index.php">Trang chủ</a></li>
         </ul>
       </div>
       <div class="col-md-4">
