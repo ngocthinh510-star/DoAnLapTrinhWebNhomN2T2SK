@@ -1,4 +1,8 @@
 ﻿<?php
+if (!defined('BASE_URL')) {
+    define('BASE_URL', rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '')), '/') . '/');
+}
+
 class Database {
     private $host = "localhost";
     private $db_name = "trungtam_tienganh";
@@ -14,7 +18,8 @@ class Database {
                 $this->username,
                 $this->password
             );
-            $this->conn->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+           $this->conn->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+           $this->conn->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
         } catch(PDOException $exception) {
             echo "Lỗi kết nối CSDL: " . $exception->getMessage();
         }
