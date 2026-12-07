@@ -1,0 +1,52 @@
+:root {
+  --navy: #0a2e6b;
+  --navy-dark: #071e47;
+  --accent: #f97316;
+  --navbar-h: 56px;
+  --sidebar-w: 240px;
+}
+
+/* HEADER */
+.app-navbar { background: var(--navy-dark); height: var(--navbar-h); }
+.app-navbar .brand-accent { color: var(--accent); }
+
+/* SIDEBAR: dính bên trái khi cuộn */
+.app-sidebar {
+  width: var(--sidebar-w);
+  flex-shrink: 0;
+  position: sticky;
+  top: var(--navbar-h);
+  align-self: flex-start;
+  height: calc(100vh - var(--navbar-h));
+  overflow-y: auto;
+}
+.app-sidebar .nav-link { color: #333; border-radius: .375rem; }
+.app-sidebar .nav-link:hover { background: #f1f3f5; }
+.app-sidebar .nav-link.active { background: var(--navy); color: #fff; }
+
+/* MAIN */
+.app-main { min-width: 0; }
+
+/* BANNER (slider quảng cáo) */
+.app-banner { border-radius: 1rem; overflow: hidden; }
+.banner-slide {
+  min-height: 220px;
+  padding: 2rem 3.5rem 2.75rem;
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.banner-1 { background: linear-gradient(120deg, var(--navy-dark), var(--navy) 60%, #1d6fd8); }
+.banner-2 { background: linear-gradient(120deg, #7c2d12, var(--accent)); }
+.banner-3 { background: linear-gradient(120deg, #064e3b, #10b981); }
+
+/* BLOCK: hình chữ nhật dọc (tỉ lệ rộng 3 : cao 4) */
+.app-block { aspect-ratio: 3 / 4; }
+.app-block .card-body { overflow-y: auto; }
+.app-block-wide { aspect-ratio: auto; }   /* block bản rộng, dùng cho bảng dài */
+
+/* FOOTER */
+.app-footer { background: var(--navy-dark); color: #cbd5e1; }
+.app-footer a { color: #cbd5e1; text-decoration: none; }
+.app-footer a:hover { color: #fff; }
