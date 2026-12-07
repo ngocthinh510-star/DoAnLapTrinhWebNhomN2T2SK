@@ -1,4 +1,65 @@
-﻿<?php
-echo "<h1>Hệ thống quản lý Trung tâm Tiếng Anh Thủ Khoa</h1>";
-echo "<p>Môi trường PHP đã chạy thành công!</p>";
-?>
+<?php
+
+header('Content-Type: text/html; charset=UTF-8');
+date_default_timezone_set('Asia/Ho_Chi_Minh');
+
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+$baseDir = dirname(__DIR__);
+
+require_once $baseDir . '/config/database.php';
+
+if (file_exists($baseDir . '/app/core/CsrfMiddleware.php')) {
+    require_once $baseDir . '/app/core/CsrfMiddleware.php';
+}
+if (file_exists($baseDir . '/app/core/AuthMiddleware.php')) {
+    require_once $baseDir . '/app/core/AuthMiddleware.php';
+}
+if (file_exists($baseDir . '/app/core/BaseController.php')) {
+    require_once $baseDir . '/app/core/BaseController.php';
+}
+
+$allowedRoutes = [
+    'auth'    => ['login', 'logout'],
+    'admin'   => ['index', 'schedule', 'scores', 'attendance'],
+    'teacher' => ['index', 'schedule', 'scores', 'attendance'],
+    'student' => ['index', 'schedule', 'scores', 'attendance', 'tuitions'],
+    'parent'  => ['index', 'schedule', 'scores', 'attendance', 'tuitions'],
+];
+
+$controllerName = $_GET['controller'] ?? 'auth';
+$actionName = $_GET['action'] ?? 'login';
+
+$controllerName = is_string($controllerName) ? strtolower(trim($controllerName)) : 'auth';
+$actionName = is_string($actionName) ? trim($actionName) : 'login';
+
+if (!isset($allowedRoutes[$controllerName]) || !in_array($actionName, $allowedRoutes[$controllerName], true)) {
+    http_response_code(404);
+    exit('Trang hoặc hành động không tồn tại.');
+}
+
+$controllerClass = ucfirst($controllerName) . 'Controller';
+$controllerFile = $baseDir . '/app/controllers/' . $controllerClass . '.php';
+
+if (!file_exists($controllerFile)) {
+    http_response_code(404);
+    exit('Không tìm thấy Controller: ' . htmlspecialchars($controllerClass, ENT_QUOTES, 'UTF-8'));
+}
+
+require_once $controllerFile;
+
+if (!class_exists($controllerClass)) {
+    http_response_code(500);
+    exit('Class Controller không hợp lệ.');
+}
+
+$controller = new $controllerClass();
+
+if (!method_exists($controller, $actionName)) {
+    http_response_code(404);
+    exit('Action không tồn tại.');
+}
+
+$controller->$actionName();
