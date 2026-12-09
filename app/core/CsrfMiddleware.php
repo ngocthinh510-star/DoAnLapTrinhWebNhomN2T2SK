@@ -1,54 +1,56 @@
 <?php
+declare(strict_types=1);
 
+/**
+ * CSRF cho form POST. Tên hàm theo hợp đồng chung:
+ *   token()  : trả về token hiện tại trong session
+ *   field()  : trả về HTML <input type="hidden"> (in thô trong view, dùng qua $csrfField)
+ *   verify() : true nếu $_POST['csrf_token'] khớp token trong session, ngược lại false
+ * Hàm verify() KHÔNG tự exit, nơi gọi (BaseController, AuthController) tự trả lỗi 403.
+ */
 class CsrfMiddleware
 {
-    /**
-     * Khởi tạo và trả về CSRF token hiện tại trong Session.
-     * Dùng để nhúng vào các form POST hoặc meta tag.
-     */
+    private const KEY = 'csrf_token';
+
+    public static function token(): string
+    {
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
+        if (empty($_SESSION[self::KEY])) {
+            $_SESSION[self::KEY] = bin2hex(random_bytes(32));
+        }
+        return $_SESSION[self::KEY];
+    }
+
+    public static function field(): string
+    {
+        $token = htmlspecialchars(self::token(), ENT_QUOTES, 'UTF-8');
+        return '<input type="hidden" name="' . self::KEY . '" value="' . $token . '">';
+    }
+
+    public static function verify(): bool
+    {
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
+        $sessionToken = $_SESSION[self::KEY] ?? '';
+        $postToken    = $_POST[self::KEY] ?? '';
+
+        if (!is_string($sessionToken) || !is_string($postToken) || $sessionToken === '' || $postToken === '') {
+            return false;
+        }
+        return hash_equals($sessionToken, $postToken);
+    }
+
+    /** Tên cũ của Khuyên, giữ lại để view nào lỡ gọi vẫn chạy. */
     public static function getToken(): string
     {
-        if (session_status() === PHP_SESSION_NONE) {
-            session_start();
-        }
-
-        if (empty($_SESSION['csrf_token'])) {
-            $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
-        }
-
-        return $_SESSION['csrf_token'];
+        return self::token();
     }
 
-    /**
-     * Trả về chuỗi HTML thẻ input ẩn chứa CSRF token.
-     * Cách dùng trong View (form POST): <?= CsrfMiddleware::inputField() ?>
-     */
     public static function inputField(): string
     {
-        $token = htmlspecialchars(self::getToken(), ENT_QUOTES, 'UTF-8');
-        return '<input type="hidden" name="csrf_token" value="' . $token . '">';
-    }
-
-    /**
-     * Kiểm tra tính hợp lệ của CSRF token khi nhận request POST.
-     * Gọi hàm này ở đầu các Action xử lý POST hoặc trong router public/index.php.
-     */
-    public static function verify(): void
-    {
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            return;
-        }
-
-        if (session_status() === PHP_SESSION_NONE) {
-            session_start();
-        }
-
-        $sessionToken = $_SESSION['csrf_token'] ?? '';
-        $postToken    = $_POST['csrf_token'] ?? '';
-
-        if ($sessionToken === '' || $postToken === '' || !hash_equals($sessionToken, $postToken)) {
-            http_response_code(403);
-            exit('403 Forbidden - Yêu cầu không hợp lệ hoặc phiên làm việc đã hết hạn (CSRF token mismatch).');
-        }
+        return self::field();
     }
 }
