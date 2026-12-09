@@ -1,34 +1,128 @@
 <?php
-$base = defined('BASE_URL') ? BASE_URL : '';
-$titleText = $pageTitle ?? 'Trang chủ';
+declare(strict_types=1);
+
+if (defined('BASE_URL')) {
+    $baseUrl = rtrim((string) BASE_URL, '/') . '/';
+} elseif (!isset($baseUrl) || $baseUrl === '') {
+    $scriptName = str_replace('\\', '/', (string) ($_SERVER['SCRIPT_NAME'] ?? ''));
+    if (preg_match('#^(.*?/public)/#', $scriptName, $matches)) {
+        $baseUrl = $matches[1] . '/';
+    } else {
+        $rootPath = preg_replace('#/(app|views|controllers|models|core)(/.*)?$#', '', $scriptName) ?: '';
+        $baseUrl = ($rootPath !== '' ? $rootPath : '') . '/public/';
+    }
+} else {
+    $baseUrl = rtrim((string) $baseUrl, '/') . '/';
+}
+$pageTitle = $pageTitle ?? 'Hệ thống Quản lý - Trung tâm tiếng Anh Thủ Khoa';
+$fullName  = (string) ($_SESSION['full_name'] ?? $_SESSION['username'] ?? 'Người dùng');
+$role      = strtolower((string) ($_SESSION['role'] ?? ''));
+
+$roleLabels = [
+    'admin'   => 'Quản trị viên',
+    'teacher' => 'Giáo viên',
+    'student' => 'Học viên',
+    'parent'  => 'Phụ huynh',
+];
+$roleLabel = $roleLabels[$role] ?? 'Thành viên';
+
+$homeHref   = $baseUrl . 'index.php?controller=' . ($role !== '' ? urlencode($role) : 'auth') . '&action=' . ($role !== '' ? 'index' : 'login');
+$csrfField  = class_exists('CsrfMiddleware') && method_exists('CsrfMiddleware', 'field')
+    ? CsrfMiddleware::field()
+    : '<input type="hidden" name="csrf_token" value="' . htmlspecialchars((string) ($_SESSION['csrf_token'] ?? ''), ENT_QUOTES, 'UTF-8') . '">';
 ?>
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title><?= htmlspecialchars($titleText, ENT_QUOTES, 'UTF-8') ?> - Trung tâm Thủ Khoa</title>
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-  <link href="<?= $base ?>assets/css/style.css" rel="stylesheet">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title><?= htmlspecialchars($pageTitle, ENT_QUOTES, 'UTF-8') ?></title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        :root {
+            --bg-app: #f4f7fb;
+            --bg-surface: #ffffff;
+            --border-subtle: #e2e8f0;
+            --text-main: #1e293b;
+            --text-muted: #64748b;
+            --accent-blue: #2563eb;
+            --accent-blue-soft: #eff6ff;
+        }
+        body {
+            background-color: var(--bg-app);
+            color: var(--text-main);
+            font-size: 0.95rem;
+        }
+        .app-topbar {
+            background-color: var(--bg-surface);
+            border-bottom: 1px solid var(--border-subtle);
+            min-height: 60px;
+        }
+        .app-sidebar {
+            width: 250px;
+            min-height: calc(100vh - 60px);
+            background-color: var(--bg-surface);
+            border-right: 1px solid var(--border-subtle);
+        }
+        .app-sidebar .nav-link {
+            color: var(--text-main);
+            border-radius: 8px;
+            padding: 0.55rem 0.85rem;
+            font-weight: 500;
+        }
+        .app-sidebar .nav-link:hover {
+            background-color: var(--bg-app);
+            color: var(--accent-blue);
+        }
+        .app-sidebar .nav-link.active {
+            background-color: var(--accent-blue-soft);
+            color: var(--accent-blue);
+            font-weight: 600;
+        }
+        .app-footer {
+            background-color: var(--bg-surface);
+            border-top: 1px solid var(--border-subtle);
+            color: var(--text-muted);
+        }
+        .card-clean {
+            background-color: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: 12px;
+        }
+    </style>
 </head>
-<body class="bg-light d-flex flex-column min-vh-100">
-
-<!-- HEADER: dính trên cùng -->
-<header class="sticky-top">
-  <nav class="navbar navbar-dark app-navbar px-3">
-    <span class="navbar-brand mb-0 h1">Thủ Khoa <span class="brand-accent">English Center</span></span>
-    <div class="d-flex align-items-center gap-3 text-white">
-      <!-- Chừa chỗ cho chuông thông báo (tính năng dạy thay) -->
-      <span id="notification-bell"></span>
-      <span><?= htmlspecialchars($_SESSION['full_name'] ?? '', ENT_QUOTES, 'UTF-8') ?></span>
-      <form method="POST" action="<?= $base ?>index.php?controller=auth&action=logout" class="m-0">
-        <input type="hidden" name="csrf_token"
-               value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
-        <button type="submit" class="btn btn-outline-light btn-sm">Đăng xuất</button>
-      </form>
+<body class="d-flex flex-column min-vh-100">
+<header class="app-topbar sticky-top d-flex align-items-center px-3 px-lg-4">
+    <div class="d-flex align-items-center gap-2">
+        <?php if ($role !== ''): ?>
+            <button class="btn btn-outline-primary btn-sm d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#mobileSidebar" aria-controls="mobileSidebar">
+                Menu
+            </button>
+        <?php endif; ?>
+        <a href="<?= htmlspecialchars($homeHref, ENT_QUOTES, 'UTF-8') ?>" class="text-decoration-none d-flex align-items-center gap-2">
+            <span class="fw-bold text-primary">THỦ KHOA</span>
+            <span class="text-secondary small d-none d-sm-inline">| Trung tâm tiếng Anh</span>
+        </a>
     </div>
-  </nav>
+
+    <?php if ($role !== ''): ?>
+        <div class="ms-auto d-flex align-items-center gap-3">
+            <div class="text-end lh-sm">
+                <div class="fw-semibold small"><?= htmlspecialchars($fullName, ENT_QUOTES, 'UTF-8') ?></div>
+                <span class="badge rounded-pill text-bg-light border text-primary"><?= htmlspecialchars($roleLabel, ENT_QUOTES, 'UTF-8') ?></span>
+            </div>
+
+            <form method="POST" action="<?= htmlspecialchars($baseUrl . 'index.php?controller=auth&action=logout', ENT_QUOTES, 'UTF-8') ?>" class="m-0">
+                <?= $csrfField ?>
+                <button type="submit" class="btn btn-sm btn-outline-secondary">Đăng xuất</button>
+            </form>
+        </div>
+    <?php endif; ?>
 </header>
 
-<!-- Vùng thân trang: sidebar + main (đóng ở footer.php) -->
 <div class="d-flex flex-grow-1">
+<?php if ($role !== ''): ?>
+    <?php require __DIR__ . '/sidebar.php'; ?>
+<?php endif; ?>
+
+<main class="flex-grow-1 p-3 p-lg-4">

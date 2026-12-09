@@ -1,103 +1,77 @@
 <?php
-$base = defined('BASE_URL') ? BASE_URL : '';
-$role = $_SESSION['role'] ?? '';
-$menus = [
-  'admin'   => [['Tài khoản', 'admin', 'users'],
-                ['Khóa học', 'admin', 'courses'],
-                ['Lớp học', 'admin', 'classes']],
-  'teacher' => [['Lịch dạy', 'teacher', 'schedule'],
-                ['Điểm danh', 'teacher', 'attendance'],
-                ['Nhập điểm', 'teacher', 'scores']],
-  'student' => [['Thời khóa biểu', 'student', 'schedule'],
-                ['Bảng điểm', 'student', 'scores'],
-                ['Học phí', 'student', 'tuitions']],
-  'parent'  => [['Con của tôi', 'parent', 'index'],
-                ['Chuyên cần', 'parent', 'attendance'],
-                ['Điểm số', 'parent', 'scores'],
-                ['Học phí', 'parent', 'tuitions']],
-];
-$currentController = $_GET['controller'] ?? '';
-$currentAction = $_GET['action'] ?? '';
+declare(strict_types=1);
 
-// Banner quảng cáo: sửa nội dung ở đây
-$showBanner = $showBanner ?? true;
-$firstMenu = $menus[$role][0] ?? null;
-$layoutBanners = [
-  ['class' => 'banner-1',
-   'title' => 'Chào mừng đến với Trung tâm tiếng Anh Thủ Khoa',
-   'text'  => 'Theo dõi lịch học, điểm số và chuyên cần ngay trên hệ thống.',
-   'cta'   => true],
-  ['class' => 'banner-2',
-   'title' => 'Thông báo từ trung tâm',
-   'text'  => 'Các thông báo và lịch thay đổi sẽ được cập nhật tại đây.',
-   'cta'   => false],
-  ['class' => 'banner-3',
-   'title' => 'Học mỗi ngày, tiến bộ mỗi ngày',
-   'text'  => 'Khu vực dành cho nội dung quảng cáo, sự kiện của trung tâm.',
-   'cta'   => false],
-];
+$baseUrl           = defined('BASE_URL') ? rtrim((string) BASE_URL, '/') . '/' : '';
+$currentRole       = strtolower((string) ($_SESSION['role'] ?? ''));
+$currentController = strtolower((string) ($_GET['controller'] ?? $currentRole));
+$currentAction     = (string) ($_GET['action'] ?? 'index');
+
+$isActive = static function (string $ctrl, string $act) use ($currentController, $currentAction): string {
+    return ($currentController === $ctrl && $currentAction === $act) ? 'active' : '';
+};
+
+$menuItems = [];
+
+if ($currentRole === 'admin') {
+    $menuItems = [
+        ['label' => 'Tổng quan', 'controller' => 'admin', 'action' => 'index'],
+        ['label' => 'Quản lý tài khoản', 'controller' => 'admin', 'action' => 'users'],
+        ['label' => 'Quản lý khóa học', 'controller' => 'admin', 'action' => 'courses'],
+        ['label' => 'Quản lý lớp học', 'controller' => 'admin', 'action' => 'classes'],
+    ];
+} elseif ($currentRole === 'teacher') {
+    $menuItems = [
+        ['label' => 'Tổng quan', 'controller' => 'teacher', 'action' => 'index'],
+        ['label' => 'Lịch dạy', 'controller' => 'teacher', 'action' => 'schedule'],
+        ['label' => 'Lớp phụ trách', 'controller' => 'teacher', 'action' => 'classes'],
+        ['label' => 'Điểm danh & Điểm số', 'controller' => 'teacher', 'action' => 'scores'],
+    ];
+} elseif ($currentRole === 'student') {
+    $menuItems = [
+        ['label' => 'Tổng quan', 'controller' => 'student', 'action' => 'index'],
+        ['label' => 'Thời khóa biểu', 'controller' => 'student', 'action' => 'schedule'],
+        ['label' => 'Kết quả học tập', 'controller' => 'student', 'action' => 'scores'],
+        ['label' => 'Chuyên cần', 'controller' => 'student', 'action' => 'attendance'],
+        ['label' => 'Học phí', 'controller' => 'student', 'action' => 'tuitions'],
+    ];
+} elseif ($currentRole === 'parent') {
+    $menuItems = [
+        ['label' => 'Tổng quan', 'controller' => 'parent', 'action' => 'index'],
+        ['label' => 'Lịch học của con', 'controller' => 'parent', 'action' => 'schedule'],
+        ['label' => 'Bảng điểm của con', 'controller' => 'parent', 'action' => 'scores'],
+        ['label' => 'Chuyên cần của con', 'controller' => 'parent', 'action' => 'attendance'],
+        ['label' => 'Học phí', 'controller' => 'parent', 'action' => 'tuitions'],
+    ];
+}
 ?>
-<!-- SIDEBAR -->
-<aside class="app-sidebar bg-white border-end">
-  <ul class="nav flex-column p-2">
-    <?php foreach ($menus[$role] ?? [] as [$label, $ctrl, $act]): ?>
-      <?php $active = ($currentController === $ctrl && $currentAction === $act) ? 'active' : ''; ?>
-      <li class="nav-item">
-        <a class="nav-link <?= $active ?>"
-           href="<?= $base ?>index.php?controller=<?= $ctrl ?>&action=<?= $act ?>">
-          <?= htmlspecialchars($label, ENT_QUOTES, 'UTF-8') ?>
-        </a>
-      </li>
-    <?php endforeach; ?>
-  </ul>
+
+<aside class="app-sidebar d-none d-lg-block p-3">
+    <div class="text-uppercase small fw-semibold text-secondary px-2 mb-2">Điều hướng</div>
+    <nav class="nav flex-column gap-1">
+        <?php foreach ($menuItems as $item): ?>
+            <?php $href = $baseUrl . 'index.php?controller=' . urlencode($item['controller']) . '&action=' . urlencode($item['action']); ?>
+            <a class="nav-link <?= $isActive($item['controller'], $item['action']) ?>"
+               href="<?= htmlspecialchars($href, ENT_QUOTES, 'UTF-8') ?>">
+                <?= htmlspecialchars($item['label'], ENT_QUOTES, 'UTF-8') ?>
+            </a>
+        <?php endforeach; ?>
+    </nav>
 </aside>
 
-<!-- MAIN: chức năng chính (đóng ở footer.php) -->
-<main class="app-main flex-grow-1 p-4">
-
-  <?php if (!empty($_SESSION['flash'])): ?>
-    <div class="alert alert-info">
-      <?= htmlspecialchars($_SESSION['flash'], ENT_QUOTES, 'UTF-8') ?>
+<div class="offcanvas offcanvas-start d-lg-none" tabindex="-1" id="mobileSidebar" aria-labelledby="mobileSidebarLabel">
+    <div class="offcanvas-header border-bottom">
+        <h6 class="offcanvas-title fw-bold text-primary m-0" id="mobileSidebarLabel">Trung tâm tiếng Anh Thủ Khoa</h6>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Đóng"></button>
     </div>
-    <?php unset($_SESSION['flash']); ?>
-  <?php endif; ?>
-
-  <?php if ($showBanner): ?>
-  <!-- BANNER: slider quảng cáo -->
-  <div id="appBanner" class="carousel slide app-banner mb-4" data-bs-ride="carousel">
-    <div class="carousel-indicators">
-      <?php foreach ($layoutBanners as $i => $b): ?>
-        <button type="button" data-bs-target="#appBanner" data-bs-slide-to="<?= $i ?>"
-                class="<?= $i === 0 ? 'active' : '' ?>"></button>
-      <?php endforeach; ?>
-    </div>
-    <div class="carousel-inner">
-      <?php foreach ($layoutBanners as $i => $b): ?>
-        <div class="carousel-item <?= $i === 0 ? 'active' : '' ?>">
-          <div class="banner-slide <?= htmlspecialchars($b['class'], ENT_QUOTES, 'UTF-8') ?>">
-            <h3 class="mb-2"><?= htmlspecialchars($b['title'], ENT_QUOTES, 'UTF-8') ?></h3>
-            <p class="mb-3"><?= htmlspecialchars($b['text'], ENT_QUOTES, 'UTF-8') ?></p>
-            <?php if ($b['cta'] && $firstMenu): ?>
-              <div>
-                <a class="btn btn-warning fw-semibold"
-                   href="<?= $base ?>index.php?controller=<?= $firstMenu[1] ?>&action=<?= $firstMenu[2] ?>">
-                  Xem <?= htmlspecialchars(mb_strtolower($firstMenu[0], 'UTF-8'), ENT_QUOTES, 'UTF-8') ?>
+    <div class="offcanvas-body p-3">
+        <nav class="nav flex-column gap-1">
+            <?php foreach ($menuItems as $item): ?>
+                <?php $href = $baseUrl . 'index.php?controller=' . urlencode($item['controller']) . '&action=' . urlencode($item['action']); ?>
+                <a class="nav-link <?= $isActive($item['controller'], $item['action']) ?>"
+                   href="<?= htmlspecialchars($href, ENT_QUOTES, 'UTF-8') ?>">
+                    <?= htmlspecialchars($item['label'], ENT_QUOTES, 'UTF-8') ?>
                 </a>
-              </div>
-            <?php endif; ?>
-          </div>
-        </div>
-      <?php endforeach; ?>
+            <?php endforeach; ?>
+        </nav>
     </div>
-    <button class="carousel-control-prev" type="button" data-bs-target="#appBanner" data-bs-slide="prev">
-      <span class="carousel-control-prev-icon"></span>
-    </button>
-    <button class="carousel-control-next" type="button" data-bs-target="#appBanner" data-bs-slide="next">
-      <span class="carousel-control-next-icon"></span>
-    </button>
-  </div>
-  <?php endif; ?>
-
-  <?php if (!empty($pageTitle)): ?>
-    <h4 class="mb-3"><?= htmlspecialchars($pageTitle, ENT_QUOTES, 'UTF-8') ?></h4>
-  <?php endif; ?>
+</div>
