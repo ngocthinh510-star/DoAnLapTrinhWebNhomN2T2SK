@@ -61,9 +61,41 @@ class TeacherController extends BaseController
     // ============ KHỐI LỊCH DẠY (Ngọc, NG-05) ============
 
     // GET index.php?controller=teacher&action=schedule
+    // View: teacher/schedule nhận $schedules (id, class_id, class_name, course_name, day_of_week,
+    // start_time 'HH:MM', end_time 'HH:MM', room) và $dayNames (2..8 => 'Thứ 2'..'Chủ nhật')
     public function schedule(): void
     {
-        $this->underConstruction('Lịch dạy');
+        $schedules = $this->model->getScheduleByTeacher($this->teacherId);
+        $dayNames = [2 => 'Thứ 2', 3 => 'Thứ 3', 4 => 'Thứ 4', 5 => 'Thứ 5', 6 => 'Thứ 6', 7 => 'Thứ 7', 8 => 'Chủ nhật'];
+
+        // TẠM: chưa có view của Nhi (NG-08) thì hiện bảng đơn giản. Xóa khối if này khi view đã merge.
+        if (!is_file(dirname(__DIR__) . '/views/teacher/schedule.php')) {
+            $this->scheduleFallback($schedules, $dayNames);
+            return;
+        }
+
+        $this->render('teacher/schedule', ['schedules' => $schedules, 'dayNames' => $dayNames]);
+    }
+
+    /** Bảng tạm cho lịch dạy (xóa cùng khối if ở trên khi có view thật). */
+    private function scheduleFallback(array $schedules, array $dayNames): void
+    {
+        $e = static fn ($v): string => htmlspecialchars((string) ($v ?? ''), ENT_QUOTES, 'UTF-8');
+        header('Content-Type: text/html; charset=UTF-8');
+        echo '<h3>Lịch dạy</h3>';
+        if (!$schedules) {
+            echo '<p>Chưa có lịch dạy.</p>';
+            return;
+        }
+        echo '<table border="1" cellpadding="6"><tr><th>Thứ</th><th>Giờ</th><th>Lớp</th><th>Khóa học</th><th>Phòng</th></tr>';
+        foreach ($schedules as $row) {
+            echo '<tr><td>' . $e($dayNames[(int) $row['day_of_week']] ?? $row['day_of_week']) . '</td>'
+               . '<td>' . $e($row['start_time']) . ' - ' . $e($row['end_time']) . '</td>'
+               . '<td>' . $e($row['class_name']) . '</td>'
+               . '<td>' . $e($row['course_name']) . '</td>'
+               . '<td>' . $e($row['room']) . '</td></tr>';
+        }
+        echo '</table>';
     }
 
     // ============ KHỐI NHẬP ĐIỂM (Quỳnh Trân, QT-05, nhánh feat/teacher-score) ============
