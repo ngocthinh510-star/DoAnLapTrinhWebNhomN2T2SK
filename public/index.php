@@ -20,7 +20,9 @@ if (file_exists($baseDir . '/app/core/AuthMiddleware.php')) {
 if (file_exists($baseDir . '/app/core/BaseController.php')) {
     require_once $baseDir . '/app/core/BaseController.php';
 }
-
+if (file_exists($baseDir . '/app/models/UserModel.php')) {
+    require_once $baseDir . '/app/models/UserModel.php';
+}
 $allowedRoutes = [
     'auth'    => ['login', 'logout'],
     'admin'   => [
