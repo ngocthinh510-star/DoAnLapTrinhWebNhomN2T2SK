@@ -27,19 +27,12 @@ $allowedRoutes = [
     'auth'    => ['login', 'logout'],
     'admin'   => [
         'index',
-        'users',
-        'createUser',
-        'storeUser',
-        'editUser',
-        'updateUser',
-        'lockUser',
-        'unlockUser',
-        'resetPassword',
-        'schedule',
-        'scores',
-        'attendance',
+        'users', 'createUser', 'storeUser', 'editUser', 'updateUser',
+        'lockUser', 'unlockUser', 'resetPassword',
+        'courses', 'createCourse', 'storeCourse', 'editCourse', 'updateCourse', 'deleteCourse',
+        'classes', 'createClass', 'storeClass', 'editClass', 'updateClass', 'deleteClass',
     ],
-    'teacher' => ['index', 'schedule', 'scores', 'attendance'],
+    'teacher' => ['index', 'schedule', 'scores', 'attendance', 'saveAttendance'],
     'student' => ['index', 'schedule', 'scores', 'attendance', 'tuitions'],
     'parent'  => ['index', 'schedule', 'scores', 'attendance', 'tuitions'],
 ];
@@ -69,7 +62,10 @@ if (!class_exists($controllerClass)) {
     http_response_code(500);
     exit('Class Controller không hợp lệ.');
 }
-
+$controllerRoles = ['admin' => 'admin', 'teacher' => 'teacher', 'student' => 'student', 'parent' => 'parent'];
+if (isset($controllerRoles[$controllerName])) {
+    AuthMiddleware::requireRole($controllerRoles[$controllerName]);
+}
 $controller = new $controllerClass();
 
 if (!method_exists($controller, $actionName)) {
