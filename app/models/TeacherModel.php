@@ -50,6 +50,23 @@ class TeacherModel
 
     // ============ KHỐI LỊCH DẠY (Ngọc, NG-05) ============
 
+    /** Lịch dạy của giáo viên (mọi lớp mình phụ trách), sắp theo thứ rồi giờ bắt đầu. */
+    public function getScheduleByTeacher(int $teacherId): array
+    {
+        $st = $this->db->prepare(
+            "SELECT sc.id, sc.class_id, c.class_name, co.course_name, sc.day_of_week,
+                    TIME_FORMAT(sc.start_time, '%H:%i') AS start_time,
+                    TIME_FORMAT(sc.end_time, '%H:%i') AS end_time,
+                    sc.room
+             FROM schedules sc
+             JOIN classes c ON c.id = sc.class_id
+             LEFT JOIN courses co ON co.id = c.course_id
+             WHERE c.teacher_id = ?
+             ORDER BY sc.day_of_week ASC, sc.start_time ASC"
+        );
+        $st->execute([$teacherId]);
+        return $st->fetchAll(PDO::FETCH_ASSOC);
+    }
 
     // ============ KHỐI NHẬP ĐIỂM (Quỳnh Trân, QT-05, nhánh feat/teacher-score) ============
 
