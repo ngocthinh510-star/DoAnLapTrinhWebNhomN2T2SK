@@ -32,6 +32,8 @@ $allowedRoutes = [
         'lockUser', 'unlockUser', 'resetPassword',
         'courses', 'createCourse', 'storeCourse',
         'editCourse', 'updateCourse', 'deleteCourse',
+        'classes', 'createClass', 'storeClass',
+        'editClass', 'updateClass', 'deleteClass',
         'schedule', 'scores', 'attendance',
     ],
     'teacher' => ['index', 'schedule', 'scores', 'attendance'],
