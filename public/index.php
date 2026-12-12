@@ -25,7 +25,15 @@ if (file_exists($baseDir . '/app/models/UserModel.php')) {
 }
 $allowedRoutes = [
     'auth'    => ['login', 'logout'],
-    'admin'   => ['index', 'schedule', 'scores', 'attendance'],
+    'admin'   => [
+        'index',
+        'users', 'createUser', 'storeUser',
+        'editUser', 'updateUser',
+        'lockUser', 'unlockUser', 'resetPassword',
+        'courses', 'createCourse', 'storeCourse',
+        'editCourse', 'updateCourse', 'deleteCourse',
+        'schedule', 'scores', 'attendance',
+    ],
     'teacher' => ['index', 'schedule', 'scores', 'attendance'],
     'student' => ['index', 'schedule', 'scores', 'attendance', 'tuitions'],
     'parent'  => ['index', 'schedule', 'scores', 'attendance', 'tuitions'],

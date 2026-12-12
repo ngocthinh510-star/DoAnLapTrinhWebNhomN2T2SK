@@ -121,8 +121,3 @@ $csrfField  = class_exists('CsrfMiddleware') && method_exists('CsrfMiddleware', 
 </header>
 
 <div class="d-flex flex-grow-1">
-<?php if ($role !== ''): ?>
-    <?php require __DIR__ . '/sidebar.php'; ?>
-<?php endif; ?>
-
-<main class="flex-grow-1 p-3 p-lg-4">

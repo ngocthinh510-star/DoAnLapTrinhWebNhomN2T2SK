@@ -75,3 +75,5 @@ if ($currentRole === 'admin') {
         </nav>
     </div>
 </div>
+
+<main class="flex-grow-1 p-3 p-lg-4">
