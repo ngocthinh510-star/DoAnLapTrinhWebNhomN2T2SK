@@ -70,6 +70,172 @@ class TeacherModel
 
     // ============ KHỐI NHẬP ĐIỂM (Quỳnh Trân, QT-05, nhánh feat/teacher-score) ============
 
+    /**
+     * Lấy danh sách học viên đã đăng ký lớp để giáo viên nhập điểm.
+     */
+    public function getStudentsForScoring(int $classId): array
+    {
+        $st = $this->db->prepare(
+            "SELECT s.id AS student_id, u.full_name
+             FROM enrollments e
+             JOIN students s ON s.id = e.student_id
+             JOIN users u ON u.id = s.user_id
+             WHERE e.class_id = ?
+             ORDER BY u.full_name ASC"
+        );
+
+        $st->execute([$classId]);
+
+        return $st->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * Lưu danh sách điểm của một lớp trong một bài kiểm tra.
+     * Điểm cũ được cập nhật, điểm chưa có thì thêm mới.
+     */
+    public function saveBatchScores(
+        int $classId,
+        string $examName,
+        array $scores
+    ): void {
+        $examName = trim($examName);
+
+        if ($examName === '' || mb_strlen($examName, 'UTF-8') > 100) {
+            throw new InvalidArgumentException('Tên bài kiểm tra không hợp lệ.');
+        }
+
+        // Kiểm tra học viên thuộc lớp và chuẩn hóa điểm trước khi lưu.
+        $students = $this->getStudentsForScoring($classId);
+        $studentIds = [];
+
+        foreach ($students as $student) {
+            $studentIds[(int) $student['student_id']] = true;
+        }
+
+        $validScores = [];
+
+        foreach ($scores as $studentId => $value) {
+            $id = filter_var($studentId, FILTER_VALIDATE_INT);
+
+            if ($id === false || !isset($studentIds[$id])) {
+                throw new InvalidArgumentException(
+                    'Có học viên không thuộc lớp đã chọn.'
+                );
+            }
+
+            // Bỏ qua ô điểm trống.
+            if (trim((string) $value) === '') {
+                continue;
+            }
+
+            if (!is_numeric($value)) {
+                throw new InvalidArgumentException('Điểm phải là một số.');
+            }
+
+            $score = (float) $value;
+
+            if (!is_finite($score) || $score < 0 || $score > 10) {
+                throw new InvalidArgumentException(
+                    'Điểm phải nằm trong khoảng từ 0 đến 10.'
+                );
+            }
+
+            $validScores[] = [
+                'student_id' => (int) $id,
+                'score' => round($score, 1)
+            ];
+        }
+
+        if (count($validScores) === 0) {
+            throw new InvalidArgumentException('Vui lòng nhập ít nhất một điểm.');
+        }
+
+        try {
+            $this->db->beginTransaction();
+
+            foreach ($validScores as $item) {
+                $find = $this->db->prepare(
+                    "SELECT id
+                     FROM scores
+                     WHERE student_id = ?
+                       AND class_id = ?
+                       AND exam_name = ?
+                     ORDER BY id DESC
+                     LIMIT 1"
+                );
+
+                $find->execute([
+                    $item['student_id'],
+                    $classId,
+                    $examName
+                ]);
+
+                $existingId = $find->fetchColumn();
+
+                if ($existingId !== false) {
+                    $save = $this->db->prepare(
+                        "UPDATE scores
+                         SET score = ?
+                         WHERE id = ?"
+                    );
+
+                    $save->execute([
+                        $item['score'],
+                        $existingId
+                    ]);
+                } else {
+                    $save = $this->db->prepare(
+                        "INSERT INTO scores
+                         (student_id, class_id, exam_name, score)
+                         VALUES (?, ?, ?, ?)"
+                    );
+
+                    $save->execute([
+                        $item['student_id'],
+                        $classId,
+                        $examName,
+                        $item['score']
+                    ]);
+                }
+            }
+
+            $this->db->commit();
+        } catch (Throwable $exception) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+
+            throw $exception;
+        }
+    }
+
+    /**
+     * Lấy điểm đã nhập của học viên trong lớp và bài kiểm tra.
+     */
+    public function getScoresForScoring(int $classId, string $examName): array
+    {
+        $st = $this->db->prepare(
+            "SELECT student_id, score
+             FROM scores
+             WHERE class_id = ? AND exam_name = ?
+             ORDER BY id DESC"
+        );
+
+        $st->execute([$classId, $examName]);
+
+        $result = [];
+
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $studentId = (int) $row['student_id'];
+
+            if (!array_key_exists($studentId, $result)) {
+                $result[$studentId] = $row['score'];
+            }
+        }
+
+        return $result;
+    }
+
 
     // ============ KHỐI ĐIỂM DANH (Khuyên, KY-05, nhánh feat/teacher-attendance) ============
 

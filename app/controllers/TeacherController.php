@@ -98,248 +98,63 @@ class TeacherController extends BaseController
         echo '</table>';
     }
 
-
     // ============ KHỐI NHẬP ĐIỂM (Quỳnh Trân, QT-05, nhánh feat/teacher-score) ============
 
-    // GET hiển thị form, POST lưu điểm
+    // GET index.php?controller=teacher&action=scores&id=1&exam_name=Giua+ky
     public function scores(): void
     {
-        // Chỉ chấp nhận GET và POST
-        $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
-
-        if ($method === 'POST') {
-            $this->requirePostWithCsrf();
-        } elseif ($method !== 'GET') {
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
             http_response_code(405);
             exit('405 - Phương thức không được hỗ trợ.');
         }
 
-        // Lấy danh sách lớp do giáo viên hiện tại phụ trách
         $classes = $this->model->getTeacherClasses($this->teacherId);
 
-        $classId = (int) (
-            $method === 'POST'
-                ? ($_POST['class_id'] ?? 0)
-                : ($_GET['class_id'] ?? 0)
-        );
+        $classId = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
+        $classId = ($classId === false || $classId === null) ? 0 : $classId;
 
-        $examName = trim((string) (
-            $method === 'POST' ? ($_POST['exam_name'] ?? '') : ''
-        ));
+        $examName = trim((string) ($_GET['exam_name'] ?? ''));
 
-        $message = '';
-        $error = '';
-        $students = [];
+        // Kiểm tra giáo viên có được phân công lớp hay không.
+        if ($classId > 0) {
+            $this->verifyClassTeacher($classId);
+        }
+
+        // Lấy danh sách học viên của lớp.
+        $students = ($classId > 0)
+            ? $this->model->getStudentsForScoring($classId)
+            : [];
+
+        // Lấy điểm đã nhập trước đó.
         $oldScores = [];
 
-        // Kết nối CSDL theo cấu hình sẵn có của dự án
-        $db = (new Database())->getConnection();
-
-        if (!$db instanceof PDO) {
-            http_response_code(500);
-            exit('Không thể kết nối cơ sở dữ liệu.');
+        if ($classId > 0 && $examName !== '') {
+            $oldScores = $this->model->getScoresForScoring(
+                $classId,
+                $examName
+            );
         }
 
-        // Nếu đã chọn lớp
-        if ($classId > 0) {
-            // Chặn truy cập lớp không thuộc giáo viên
-            $this->verifyClassTeacher($classId);
-
-            // Lấy danh sách học viên thực sự đăng ký lớp
-            $stmt = $db->prepare(
-                "SELECT s.id AS student_id, u.full_name
-                 FROM enrollments e
-                 JOIN students s ON s.id = e.student_id
-                 JOIN users u ON u.id = s.user_id
-                 WHERE e.class_id = ?
-                 ORDER BY u.full_name ASC"
-            );
-            $stmt->execute([$classId]);
-            $students = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-            // Xử lý khi giáo viên gửi form
-            if ($method === 'POST') {
-                $scores = $_POST['scores'] ?? [];
-
-                if ($examName === '') {
-                    $error = 'Vui lòng nhập tên bài kiểm tra.';
-                } elseif (mb_strlen($examName, 'UTF-8') > 100) {
-                    $error = 'Tên bài kiểm tra không được vượt quá 100 ký tự.';
-                } elseif (!is_array($scores)) {
-                    $error = 'Dữ liệu điểm không hợp lệ.';
-                } else {
-                    // Lập danh sách ID học viên thuộc lớp đã chọn
-                    $studentIds = [];
-
-                    foreach ($students as $student) {
-                        $studentIds[(int) $student['student_id']] = true;
-                    }
-
-                    $validScores = [];
-
-                    // Kiểm tra toàn bộ dữ liệu trước khi lưu
-                    foreach ($scores as $studentId => $value) {
-                        $studentId = filter_var(
-                            $studentId,
-                            FILTER_VALIDATE_INT
-                        );
-
-                        if (
-                            $studentId === false
-                            || !isset($studentIds[$studentId])
-                        ) {
-                            $error = 'Có học viên không thuộc lớp đã chọn.';
-                            break;
-                        }
-
-                        // Ô điểm để trống thì bỏ qua học viên đó
-                        if (trim((string) $value) === '') {
-                            continue;
-                        }
-
-                        if (!is_numeric($value)) {
-                            $error = 'Điểm phải là một số.';
-                            break;
-                        }
-
-                        $score = (float) $value;
-
-                        if (
-                            !is_finite($score)
-                            || $score < 0
-                            || $score > 10
-                        ) {
-                            $error = 'Điểm phải nằm trong khoảng từ 0 đến 10.';
-                            break;
-                        }
-
-                        $validScores[] = [
-                            'student_id' => (int) $studentId,
-                            'score' => number_format($score, 2, '.', '')
-                        ];
-                    }
-
-                    if ($error === '' && count($validScores) === 0) {
-                        $error = 'Vui lòng nhập ít nhất một điểm.';
-                    }
-
-                    // Chỉ lưu khi toàn bộ dữ liệu hợp lệ
-                    if ($error === '') {
-                        try {
-                            $db->beginTransaction();
-
-                            foreach ($validScores as $item) {
-                                // Tìm bản ghi mới nhất của học viên,
-                                // lớp và bài kiểm tra này
-                                $find = $db->prepare(
-                                    "SELECT id
-                                     FROM scores
-                                     WHERE student_id = ?
-                                       AND class_id = ?
-                                       AND exam_name = ?
-                                     ORDER BY id DESC
-                                     LIMIT 1"
-                                );
-
-                                $find->execute([
-                                    $item['student_id'],
-                                    $classId,
-                                    $examName
-                                ]);
-
-                                $existingId = $find->fetchColumn();
-
-                                if ($existingId !== false) {
-                                    // Đã có điểm: cập nhật bản ghi mới nhất
-                                    $save = $db->prepare(
-                                        "UPDATE scores
-                                         SET score = ?
-                                         WHERE id = ?"
-                                    );
-
-                                    $save->execute([
-                                        $item['score'],
-                                        $existingId
-                                    ]);
-                                } else {
-                                    // Chưa có điểm: thêm bản ghi mới
-                                    $save = $db->prepare(
-                                        "INSERT INTO scores
-                                         (student_id, class_id, exam_name, score)
-                                         VALUES (?, ?, ?, ?)"
-                                    );
-
-                                    $save->execute([
-                                        $item['student_id'],
-                                        $classId,
-                                        $examName,
-                                        $item['score']
-                                    ]);
-                                }
-                            }
-
-                            $db->commit();
-                            $message = 'Lưu điểm thành công.';
-                        } catch (Throwable $exception) {
-                            if ($db->inTransaction()) {
-                                $db->rollBack();
-                            }
-
-                            $error = 'Có lỗi xảy ra khi lưu điểm. Vui lòng thử lại.';
-                        }
-                    }
-                }
-            }
-
-            // Lấy điểm đã có để hiển thị lại trên form
-            if ($examName !== '') {
-                $stmt = $db->prepare(
-                    "SELECT student_id, score
-                     FROM scores
-                     WHERE class_id = ? AND exam_name = ?
-                     ORDER BY id DESC"
-                );
-
-                $stmt->execute([$classId, $examName]);
-
-                foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-                    $studentId = (int) $row['student_id'];
-
-                    // Giữ bản ghi mới nhất nếu có dữ liệu trùng
-                    if (!array_key_exists($studentId, $oldScores)) {
-                        $oldScores[$studentId] = $row['score'];
-                    }
-                }
-            }
-        }
-
-        // Hàm xử lý an toàn nội dung HTML
-        $e = static function ($value): string {
-            return htmlspecialchars(
-                (string) ($value ?? ''),
-                ENT_QUOTES,
-                'UTF-8'
-            );
-        };
+        $e = static fn ($value): string =>
+            htmlspecialchars((string) ($value ?? ''), ENT_QUOTES, 'UTF-8');
 
         header('Content-Type: text/html; charset=UTF-8');
 
         echo '<h2>Nhập điểm học viên</h2>';
 
-        if ($message !== '') {
-            echo '<p style="color:green;">' . $e($message) . '</p>';
+        // Hiển thị thông báo sau khi lưu.
+        if (!empty($_SESSION['flash'])) {
+            echo '<p>' . $e($_SESSION['flash']['message'] ?? '') . '</p>';
+            unset($_SESSION['flash']);
         }
 
-        if ($error !== '') {
-            echo '<p style="color:red;">' . $e($error) . '</p>';
-        }
-
-        // Form chọn lớp
+        // Form chọn lớp và tên bài kiểm tra.
         echo '<form method="GET" action="index.php">';
         echo '<input type="hidden" name="controller" value="teacher">';
         echo '<input type="hidden" name="action" value="scores">';
+
         echo '<label>Chọn lớp: </label>';
-        echo '<select name="class_id" required>';
+        echo '<select name="id" required>';
         echo '<option value="">-- Chọn lớp --</option>';
 
         foreach ($classes as $class) {
@@ -357,25 +172,30 @@ class TeacherController extends BaseController
             echo '</option>';
         }
 
-        echo '</select> ';
+        echo '</select>';
+
+        echo '<label> Tên bài kiểm tra: </label>';
+        echo '<input type="text" name="exam_name" maxlength="100" value="'
+            . $e($examName) . '" required>';
+
         echo '<button type="submit">Xem học viên</button>';
         echo '</form>';
 
-        // Form nhập điểm
-        if ($classId > 0) {
-            echo '<hr>';
+        // Yêu cầu nhập tên bài kiểm tra trước khi hiển thị bảng điểm.
+        if ($classId > 0 && $examName === '') {
+            echo '<p>Vui lòng nhập tên bài kiểm tra trước khi xem danh sách học viên.</p>';
+        }
+
+        // Hiển thị danh sách học viên và bảng nhập điểm.
+        if ($classId > 0 && $examName !== '') {
             echo '<h3>Danh sách học viên</h3>';
 
-            echo '<form method="POST" action="index.php?controller=teacher&action=scores">';
+            echo '<form method="POST" action="index.php?controller=teacher&action=saveScores">';
             echo '<input type="hidden" name="class_id" value="' . $e($classId) . '">';
+            echo '<input type="hidden" name="exam_name" value="' . $e($examName) . '">';
 
-            // CSRF token của dự án
+            // CSRF token.
             echo CsrfMiddleware::field();
-
-            echo '<p>';
-            echo '<label>Tên bài kiểm tra: </label>';
-            echo '<input type="text" name="exam_name" maxlength="100" required value="' . $e($examName) . '">';
-            echo '</p>';
 
             if (count($students) === 0) {
                 echo '<p>Lớp này chưa có học viên đăng ký.</p>';
@@ -391,25 +211,75 @@ class TeacherController extends BaseController
                     echo '<td>' . ($index + 1) . '</td>';
                     echo '<td>' . $e($student['full_name']) . '</td>';
                     echo '<td>';
-                    echo '<input type="number"
-                        name="scores[' . $studentId . ']"
-                        min="0"
-                        max="10"
-                        step="0.01"
-                        value="' . $e($value) . '">';
+                    echo '<input type="number" name="scores[' . $studentId . ']"'
+                        . ' min="0" max="10" step="0.1" value="' . $e($value) . '">';
                     echo '</td>';
                     echo '</tr>';
                 }
 
                 echo '</table>';
-                echo '<br>';
-                echo '<button type="submit">Lưu điểm</button>';
+                echo '<br><button type="submit">Lưu điểm</button>';
             }
 
             echo '</form>';
         }
     }
 
+    // POST index.php?controller=teacher&action=saveScores
+    public function saveScores(): void
+    {
+        // Bắt buộc POST và kiểm tra CSRF.
+        $this->requirePostWithCsrf();
+
+        $classId = filter_var(
+            $_POST['class_id'] ?? null,
+            FILTER_VALIDATE_INT
+        );
+
+        $examName = trim((string) ($_POST['exam_name'] ?? ''));
+        $scores = $_POST['scores'] ?? [];
+
+        // Kiểm tra mã lớp.
+        if ($classId === false || $classId === null || $classId <= 0) {
+            http_response_code(400);
+            exit('Mã lớp không hợp lệ.');
+        }
+
+        // Chỉ giáo viên phụ trách lớp mới được lưu điểm.
+        $this->verifyClassTeacher($classId);
+
+        try {
+            if (!is_array($scores)) {
+                throw new InvalidArgumentException('Dữ liệu điểm không hợp lệ.');
+            }
+
+            // Gọi Model để kiểm tra và lưu điểm.
+            $this->model->saveBatchScores(
+                $classId,
+                $examName,
+                $scores
+            );
+
+            $this->setFlash('success', 'Lưu điểm thành công.');
+        } catch (InvalidArgumentException $exception) {
+            $this->setFlash('danger', $exception->getMessage());
+        } catch (Throwable $exception) {
+            $this->setFlash(
+                'danger',
+                'Có lỗi xảy ra khi lưu điểm. Vui lòng thử lại.'
+            );
+        }
+
+        // Chuyển về trang nhập điểm sau khi xử lý POST.
+        $this->redirect(
+            'teacher',
+            'scores',
+            [
+                'id' => $classId,
+                'exam_name' => $examName
+            ]
+        );
+    }
 
 
     // ============ KHỐI ĐIỂM DANH (Khuyên, KY-05, nhánh feat/teacher-attendance) ============
