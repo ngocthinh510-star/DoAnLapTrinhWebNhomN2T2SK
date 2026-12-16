@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 $e = static fn ($v): string => htmlspecialchars((string) ($v ?? ''), ENT_QUOTES, 'UTF-8');
+$base = $baseUrl ?? '';
 
 $dayNames = $dayNames ?? [
     2 => 'Thứ 2',
@@ -44,7 +45,11 @@ $schedules = $schedules ?? [
         <h4 class="fw-bold mb-1">Thời khóa biểu cá nhân</h4>
         <p class="text-secondary small mb-0">Lịch học các lớp bạn đã đăng ký tại trung tâm</p>
     </div>
-    <span class="badge text-bg-primary px-3 py-2">Số buổi/tuần: <?= count($schedules) ?></span>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <span class="badge text-bg-primary px-3 py-2">Số buổi/tuần: <?= count($schedules) ?></span>
+        <a href="<?= $e($base) ?>index.php?controller=student&action=scores" class="btn btn-outline-primary btn-sm">Bảng điểm</a>
+        <a href="<?= $e($base) ?>index.php?controller=student&action=tuitions" class="btn btn-outline-secondary btn-sm">Học phí</a>
+    </div>
 </div>
 
 <div class="card-clean p-3 p-lg-4">

@@ -10,6 +10,18 @@ $studentName = (string) ($student['full_name'] ?? '');
 $status      = $status ?? null;
 $tuitions    = is_array($tuitions ?? null) ? $tuitions : [];
 
+$totalAmount  = 0.0;
+$unpaidAmount = 0.0;
+foreach ($tuitions as $t) {
+    if (is_numeric($t['amount'] ?? null)) {
+        $amt = (float) $t['amount'];
+        $totalAmount += $amt;
+        if (($t['status'] ?? '') !== 'paid') {
+            $unpaidAmount += $amt;
+        }
+    }
+}
+
 $statusMeta = [
     'paid'   => ['label' => 'Đã thanh toán', 'badge' => 'text-bg-success'],
     'unpaid' => ['label' => 'Chưa thanh toán', 'badge' => 'text-bg-warning'],
@@ -44,6 +56,21 @@ $statusMeta = [
         <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
     </div>
 <?php endif; ?>
+
+<div class="row g-3 mb-3">
+    <div class="col-sm-6">
+        <div class="card-clean p-3">
+            <div class="text-secondary small">Tổng học phí (theo danh sách đang xem)</div>
+            <div class="h5 mb-0 mt-1 fw-bold"><?= e(number_format($totalAmount, 0, ',', '.')) ?> đ</div>
+        </div>
+    </div>
+    <div class="col-sm-6">
+        <div class="card-clean p-3">
+            <div class="text-secondary small">Còn chưa thanh toán</div>
+            <div class="h5 mb-0 mt-1 fw-bold text-danger"><?= e(number_format($unpaidAmount, 0, ',', '.')) ?> đ</div>
+        </div>
+    </div>
+</div>
 
 <div class="card-clean p-3 p-md-4 mb-3">
     <form method="get" action="<?= e($baseUrl . 'index.php') ?>" class="row g-3 align-items-end">

@@ -1,4 +1,5 @@
-<?php declare(strict_types=1);
+<?php
+declare(strict_types=1);
 
 $baseUrl = isset($baseUrl) && is_string($baseUrl) && $baseUrl !== ''
     ? rtrim($baseUrl, '/') . '/'
@@ -75,15 +76,32 @@ $scores          = is_array($scores ?? null) ? $scores : [];
                     <tr>
                         <th scope="col">Lớp học</th>
                         <th scope="col">Bài kiểm tra</th>
-                        <th scope="col">Điểm số</th>
+                        <th scope="col" class="text-center">Điểm số</th>
+                        <th scope="col" class="text-center">Đánh giá</th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php foreach ($scores as $item): ?>
+                        <?php
+                        $isNum    = is_numeric($item['score'] ?? null);
+                        $scoreVal = $isNum ? (float) $item['score'] : null;
+                        $isPass   = $scoreVal !== null && $scoreVal >= 5.0;
+                        ?>
                         <tr>
-                            <td><?= e($item['class_name'] ?? '') ?></td>
+                            <td class="fw-semibold text-primary"><?= e($item['class_name'] ?? '') ?></td>
                             <td><?= e($item['exam_name'] ?? '') ?></td>
-                            <td class="fw-semibold"><?= e($item['score'] ?? '') ?></td>
+                            <td class="text-center fw-semibold">
+                                <?= $scoreVal !== null ? e(number_format($scoreVal, 2)) : e($item['score'] ?? '') ?>
+                            </td>
+                            <td class="text-center">
+                                <?php if ($scoreVal === null): ?>
+                                    <span class="badge text-bg-secondary">—</span>
+                                <?php elseif ($isPass): ?>
+                                    <span class="badge text-bg-success">Đạt</span>
+                                <?php else: ?>
+                                    <span class="badge text-bg-danger">Chưa đạt</span>
+                                <?php endif; ?>
+                            </td>
                         </tr>
                     <?php endforeach; ?>
                 </tbody>

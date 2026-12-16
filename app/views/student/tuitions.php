@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 $e = static fn ($v): string => htmlspecialchars((string) ($v ?? ''), ENT_QUOTES, 'UTF-8');
+$base = $baseUrl ?? '';
 
 $tuitions = $tuitions ?? [
     [
@@ -25,6 +26,10 @@ $tuitions = $tuitions ?? [
     <div>
         <h4 class="fw-bold mb-1">Tra cứu học phí</h4>
         <p class="text-secondary small mb-0">Thông tin các khoản học phí và trạng thái thanh toán của bạn</p>
+    </div>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <a href="<?= $e($base) ?>index.php?controller=student&action=schedule" class="btn btn-outline-primary btn-sm">Thời khóa biểu</a>
+        <a href="<?= $e($base) ?>index.php?controller=student&action=scores" class="btn btn-outline-secondary btn-sm">Bảng điểm</a>
     </div>
 </div>
 

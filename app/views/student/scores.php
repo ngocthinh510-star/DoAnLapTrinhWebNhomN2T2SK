@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 $e = static fn ($v): string => htmlspecialchars((string) ($v ?? ''), ENT_QUOTES, 'UTF-8');
+$base = $baseUrl ?? '';
 
 $scores = $scores ?? [
     [
@@ -19,7 +20,11 @@ $scores = $scores ?? [
         <h4 class="fw-bold mb-1">Kết quả học tập</h4>
         <p class="text-secondary small mb-0">Bảng điểm các bài kiểm tra theo từng lớp học</p>
     </div>
-    <span class="badge text-bg-light border text-primary px-3 py-2">Thang điểm 10</span>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <span class="badge text-bg-light border text-primary px-3 py-2">Thang điểm 10</span>
+        <a href="<?= $e($base) ?>index.php?controller=student&action=schedule" class="btn btn-outline-primary btn-sm">Thời khóa biểu</a>
+        <a href="<?= $e($base) ?>index.php?controller=student&action=tuitions" class="btn btn-outline-secondary btn-sm">Học phí</a>
+    </div>
 </div>
 
 <div class="card-clean p-3 p-lg-4">
@@ -48,7 +53,12 @@ $scores = $scores ?? [
                         ?>
                         <tr>
                             <td class="text-center"><?= $index + 1 ?></td>
-                            <td class="fw-semibold text-primary"><?= $e($row['class_name'] ?? '') ?></td>
+                            <td class="fw-semibold text-primary">
+                                <?= $e($row['class_name'] ?? '') ?>
+                                <?php if (!empty($row['course_name'])): ?>
+                                    <div class="small text-secondary fw-normal"><?= $e($row['course_name']) ?></div>
+                                <?php endif; ?>
+                            </td>
                             <td><?= $e($row['exam_name'] ?? '') ?></td>
                             <td class="text-center fw-bold fs-6"><?= number_format($scoreNum, 2) ?></td>
                             <td class="text-center">
