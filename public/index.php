@@ -32,9 +32,9 @@ $allowedRoutes = [
         'courses', 'createCourse', 'storeCourse', 'editCourse', 'updateCourse', 'deleteCourse',
         'classes', 'createClass', 'storeClass', 'editClass', 'updateClass', 'deleteClass',
     ],
-    'teacher' => ['index', 'schedule', 'scores', 'attendance', 'saveAttendance'],
-    'student' => ['index', 'schedule', 'scores', 'attendance', 'tuitions'],
-    'parent'  => ['index', 'schedule', 'scores', 'attendance', 'tuitions'],
+    'teacher' => ['index', 'schedule', 'scores', 'saveScores', 'attendance', 'saveAttendance'],
+    'student' => ['index', 'schedule', 'scores', 'tuitions'],
+    'parent'  => ['index', 'attendance', 'scores', 'tuitions'],
 ];
 
 $controllerName = $_GET['controller'] ?? 'auth';
