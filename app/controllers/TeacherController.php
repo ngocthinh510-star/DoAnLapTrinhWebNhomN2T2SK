@@ -107,10 +107,107 @@ class TeacherController extends BaseController
     }
 
     // ============ KHỐI ĐIỂM DANH (Khuyên, KY-05, nhánh feat/teacher-attendance) ============
+    // ============ KHỐI ĐIỂM DANH (Khuyên, KY-05, nhánh feat/teacher-attendance) ============
 
-    // GET index.php?controller=teacher&action=attendance
+    // GET index.php?controller=teacher&action=attendance&class_id=1&date=2026-12-10
     public function attendance(): void
     {
-        $this->underConstruction('Điểm danh');
+        $classes = $this->model->getTeacherClasses($this->teacherId);
+        $classId = isset($_GET['class_id']) && $_GET['class_id'] !== ''
+            ? (int) $_GET['class_id']
+            : (int) ($classes[0]['id'] ?? 0);
+
+        $date = isset($_GET['date']) && $_GET['date'] !== ''
+            ? trim((string) $_GET['date'])
+            : date('Y-m-d');
+
+        if (!$this->isValidDate($date)) {
+            $date = date('Y-m-d');
+        }
+
+        $students = [];
+        if ($classId > 0) {
+            $this->verifyClassTeacher($classId);
+            $students = $this->model->getClassAttendanceByDate($classId, $date);
+        }
+
+        $viewPath = dirname(__DIR__) . '/views/teacher/attendance.php';
+        if (!is_file($viewPath)) {
+            $this->attendanceFallback($classes, $classId, $date, $students);
+            return;
+        }
+
+        $this->render('teacher/attendance', [
+            'classes' => $classes,
+            'selectedClassId' => $classId,
+            'attendanceDate' => $date,
+            'students' => $students,
+            'statuses' => ['present', 'absent', 'late'],
+        ]);
     }
+
+    // POST index.php?controller=teacher&action=saveAttendance
+    public function saveAttendance(): void
+    {
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+            $this->redirect('teacher', 'attendance');
+        }
+
+        $classId = (int) ($_POST['class_id'] ?? 0);
+        $date = trim((string) ($_POST['attendance_date'] ?? $_POST['date'] ?? ''));
+        $records = is_array($_POST['attendance'] ?? null) ? $_POST['attendance'] : [];
+
+        if ($classId <= 0 || !$this->isValidDate($date)) {
+            http_response_code(400);
+            exit('Dữ liệu lớp hoặc ngày điểm danh không hợp lệ.');
+        }
+
+        $this->verifyClassTeacher($classId);
+        $this->model->saveClassAttendance($classId, $date, $records);
+
+        $this->redirect('teacher', 'attendance', ['class_id' => $classId, 'date' => $date]);
+    }
+
+    /** Giao diện tạm khi chưa có view app/views/teacher/attendance.php. */
+    private function attendanceFallback(array $classes, int $classId, string $date, array $students): void
+    {
+        $e = static fn ($v): string => htmlspecialchars((string) ($v ?? ''), ENT_QUOTES, 'UTF-8');
+        header('Content-Type: text/html; charset=UTF-8');
+        echo '<h3>Điểm danh lớp học</h3>';
+
+        echo '<form method="GET" action="">';
+        echo '<input type="hidden" name="controller" value="teacher">';
+        echo '<input type="hidden" name="action" value="attendance">';
+        echo '<label>Lớp: <select name="class_id">';
+        foreach ($classes as $c) {
+            $sel = ((int) $c['id'] === $classId) ? ' selected' : '';
+            echo '<option value="' . $e($c['id']) . '"' . $sel . '>' . $e($c['class_name']) . '</option>';
+        }
+        echo '</select></label> ';
+        echo '<label>Ngày: <input type="date" name="date" value="' . $e($date) . '"></label> ';
+        echo '<button type="submit">Xem</button>';
+        echo '</form><br>';
+
+        if ($classId <= 0 || !$students) {
+            echo '<p>Không có học viên để hiển thị.</p>';
+            return;
+        }
+
+        echo '<form method="POST" action="?controller=teacher&action=saveAttendance">';
+        echo '<input type="hidden" name="class_id" value="' . $e($classId) . '">';
+        echo '<input type="hidden" name="attendance_date" value="' . $e($date) . '">';
+        echo '<table border="1" cellpadding="6"><tr><th>Học viên</th><th>Trạng thái</th><th>Ghi chú</th></tr>';
+        foreach ($students as $row) {
+            $sid = (int) $row['student_id'];
+            $curStatus = (string) ($row['status'] ?? 'present');
+            echo '<tr><td>' . $e($row['full_name']) . '</td><td><select name="attendance[' . $sid . '][status]">';
+            foreach (['present' => 'Có mặt', 'absent' => 'Vắng', 'late' => 'Đi trễ'] as $val => $label) {
+                $sel = ($curStatus === $val) ? ' selected' : '';
+                echo '<option value="' . $e($val) . '"' . $sel . '>' . $e($label) . '</option>';
+            }
+            echo '</select></td><td><input type="text" name="attendance[' . $sid . '][note]" value="' . $e($row['note'] ?? '') . '"></td></tr>';
+        }
+        echo '</table><br><button type="submit">Lưu điểm danh</button></form>';
+    }
+    
 }

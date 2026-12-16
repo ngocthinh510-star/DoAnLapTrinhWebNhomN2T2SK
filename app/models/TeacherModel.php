@@ -71,6 +71,64 @@ class TeacherModel
     // ============ KHỐI NHẬP ĐIỂM (Quỳnh Trân, QT-05, nhánh feat/teacher-score) ============
 
 
+    // ============ KHỐI ĐIỂM DANH (Khuyên, KY-05, nhánh feat/teacher-attendance) ===========
     // ============ KHỐI ĐIỂM DANH (Khuyên, KY-05, nhánh feat/teacher-attendance) ============
+
+    /** Lấy danh sách học viên của lớp kèm trạng thái điểm danh theo ngày/buổi học (Y-m-d). */
+    public function getClassAttendanceByDate(int $classId, string $attendanceDate): array
+    {
+        $st = $this->db->prepare(
+            'SELECT s.id AS student_id, u.full_name,
+                    a.id AS attendance_id, a.status, a.note
+             FROM enrollments e
+             JOIN students s ON s.id = e.student_id
+             JOIN users u ON u.id = s.user_id AND u.status = \'active\'
+             LEFT JOIN attendances a
+               ON a.student_id = s.id
+              AND a.class_id = e.class_id
+              AND a.attendance_date = ?
+             WHERE e.class_id = ?
+             ORDER BY u.full_name ASC, s.id ASC'
+        );
+        $st->execute([$attendanceDate, $classId]);
+        return $st->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /** Lưu/cập nhật điểm danh theo lớp và ngày/buổi học (chỉ chấp nhận present, absent, late). */
+    public function saveClassAttendance(int $classId, string $attendanceDate, array $records): void
+    {
+        $allowedStatus = ['present', 'absent', 'late'];
+
+        $this->db->beginTransaction();
+        try {
+            $st = $this->db->prepare(
+                'INSERT INTO attendances (student_id, class_id, attendance_date, status, note)
+                 VALUES (?, ?, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE
+                   status = VALUES(status),
+                   note = VALUES(note)'
+            );
+
+            foreach ($records as $studentId => $item) {
+                $sid = (int) $studentId;
+                if ($sid <= 0) {
+                    continue;
+                }
+                $status = (string) ($item['status'] ?? 'present');
+                if (!in_array($status, $allowedStatus, true)) {
+                    $status = 'present';
+                }
+                $noteRaw = trim((string) ($item['note'] ?? ''));
+                $note = $noteRaw === '' ? null : mb_substr($noteRaw, 0, 255);
+
+                $st->execute([$sid, $classId, $attendanceDate, $status, $note]);
+            }
+
+            $this->db->commit();
+        } catch (Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+    }
 
 }
