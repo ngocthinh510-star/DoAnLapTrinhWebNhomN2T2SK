@@ -32,7 +32,7 @@ $allowedRoutes = [
         'courses', 'createCourse', 'storeCourse', 'editCourse', 'updateCourse', 'deleteCourse',
         'classes', 'createClass', 'storeClass', 'editClass', 'updateClass', 'deleteClass',
     ],
-    'teacher' => ['index', 'schedule', 'scores', 'attendance', 'saveAttendance'],
+    'teacher' => ['index', 'schedule', 'scores', 'saveScores', 'attendance', 'saveAttendance'],
     'student' => ['index', 'schedule', 'scores', 'attendance', 'tuitions'],
     'parent'  => ['index', 'schedule', 'scores', 'attendance', 'tuitions'],
 ];
