@@ -353,32 +353,48 @@ class AdminModel
         return (int) $stmt->fetchColumn() > 0;
     }
 
-    public function createCourse(array $data): bool
+    public function createCourse(array $data): array
     {
-        $stmt = $this->conn->prepare(
-            "INSERT INTO courses (course_name, start_date, end_date)
-             VALUES (:name, :start_date, :end_date)"
-        );
-        return $stmt->execute([
-            ':name'       => $data['course_name'],
-            ':start_date' => $data['start_date'] !== '' ? $data['start_date'] : null,
-            ':end_date'   => $data['end_date'] !== '' ? $data['end_date'] : null,
-        ]);
+        try {
+            $stmt = $this->conn->prepare(
+                "INSERT INTO courses (course_name, start_date, end_date)
+                 VALUES (:name, :start_date, :end_date)"
+            );
+            $stmt->execute([
+                ':name'       => $data['course_name'],
+                ':start_date' => $data['start_date'] !== '' ? $data['start_date'] : null,
+                ':end_date'   => $data['end_date'] !== '' ? $data['end_date'] : null,
+            ]);
+            return ['ok' => true];
+        } catch (PDOException $e) {
+            if ((string) $e->getCode() === '23000') {
+                return ['ok' => false, 'error' => 'Tên khóa học đã tồn tại.'];
+            }
+            return ['ok' => false, 'error' => 'Không thể thêm khóa học, vui lòng thử lại.'];
+        }
     }
 
-    public function updateCourse(int $id, array $data): bool
+    public function updateCourse(int $id, array $data): array
     {
-        $stmt = $this->conn->prepare(
-            "UPDATE courses
-             SET course_name = :name, start_date = :start_date, end_date = :end_date
-             WHERE id = :id"
-        );
-        return $stmt->execute([
-            ':name'       => $data['course_name'],
-            ':start_date' => $data['start_date'] !== '' ? $data['start_date'] : null,
-            ':end_date'   => $data['end_date'] !== '' ? $data['end_date'] : null,
-            ':id'         => $id,
-        ]);
+        try {
+            $stmt = $this->conn->prepare(
+                "UPDATE courses
+                 SET course_name = :name, start_date = :start_date, end_date = :end_date
+                 WHERE id = :id"
+            );
+            $stmt->execute([
+                ':name'       => $data['course_name'],
+                ':start_date' => $data['start_date'] !== '' ? $data['start_date'] : null,
+                ':end_date'   => $data['end_date'] !== '' ? $data['end_date'] : null,
+                ':id'         => $id,
+            ]);
+            return ['ok' => true];
+        } catch (PDOException $e) {
+            if ((string) $e->getCode() === '23000') {
+                return ['ok' => false, 'error' => 'Tên khóa học đã tồn tại.'];
+            }
+            return ['ok' => false, 'error' => 'Không thể cập nhật khóa học, vui lòng thử lại.'];
+        }
     }
 
     public function countClassesByCourse(int $courseId): int
@@ -388,11 +404,17 @@ class AdminModel
         return (int) $stmt->fetchColumn();
     }
 
-    public function deleteCourse(int $id): bool
+    public function deleteCourse(int $id): array
     {
-        $stmt = $this->conn->prepare("DELETE FROM courses WHERE id = :id");
-        return $stmt->execute([':id' => $id]);
+        try {
+            $stmt = $this->conn->prepare("DELETE FROM courses WHERE id = :id");
+            $stmt->execute([':id' => $id]);
+            return ['ok' => true];
+        } catch (PDOException $e) {
+            return ['ok' => false, 'error' => 'Không thể xóa khóa học do đang có lớp học trực thuộc.'];
+        }
     }
+
     // ==================== 3. QUẢN LÝ LỚP HỌC (CLASSES) ====================
 
     public function searchClasses(string $keyword = '', int $courseId = 0, int $teacherId = 0, int $page = 1, int $limit = 10): array
@@ -469,11 +491,17 @@ class AdminModel
         return $this->conn->query($sql)->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    public function teacherExists(int $teacherId): bool
+    public function getTeacherStatus(int $teacherId): ?string
     {
-        $stmt = $this->conn->prepare("SELECT COUNT(*) FROM teachers WHERE id = :id");
+        $stmt = $this->conn->prepare(
+            "SELECT u.status
+             FROM teachers t
+             INNER JOIN users u ON t.user_id = u.id
+             WHERE t.id = :id LIMIT 1"
+        );
         $stmt->execute([':id' => $teacherId]);
-        return (int) $stmt->fetchColumn() > 0;
+        $status = $stmt->fetchColumn();
+        return $status !== false ? (string) $status : null;
     }
 
     public function getClassById(int $id): ?array
@@ -511,51 +539,71 @@ class AdminModel
         return (int) $stmt->fetchColumn() > 0;
     }
 
-    public function createClass(array $data): bool
+    public function createClass(array $data): array
     {
-        $stmt = $this->conn->prepare(
-            "INSERT INTO classes (class_name, course_id, teacher_id)
-             VALUES (:name, :course_id, :teacher_id)"
-        );
-        return $stmt->execute([
-            ':name'       => $data['class_name'],
-            ':course_id'  => $data['course_id'],
-            ':teacher_id' => $data['teacher_id'],
-        ]);
+        try {
+            $stmt = $this->conn->prepare(
+                "INSERT INTO classes (class_name, course_id, teacher_id)
+                 VALUES (:name, :course_id, :teacher_id)"
+            );
+            $stmt->execute([
+                ':name'       => $data['class_name'],
+                ':course_id'  => $data['course_id'],
+                ':teacher_id' => $data['teacher_id'],
+            ]);
+            return ['ok' => true];
+        } catch (PDOException $e) {
+            if ((string) $e->getCode() === '23000') {
+                return ['ok' => false, 'error' => 'Dữ liệu lớp học bị trùng hoặc khóa học/giáo viên không hợp lệ.'];
+            }
+            return ['ok' => false, 'error' => 'Không thể thêm lớp học, vui lòng thử lại.'];
+        }
     }
 
-    public function updateClass(int $id, array $data): bool
+    public function updateClass(int $id, array $data): array
     {
-        $stmt = $this->conn->prepare(
-            "UPDATE classes
-             SET class_name = :name, course_id = :course_id, teacher_id = :teacher_id
-             WHERE id = :id"
-        );
-        return $stmt->execute([
-            ':name'       => $data['class_name'],
-            ':course_id'  => $data['course_id'],
-            ':teacher_id' => $data['teacher_id'],
-            ':id'         => $id,
-        ]);
+        try {
+            $stmt = $this->conn->prepare(
+                "UPDATE classes
+                 SET class_name = :name, course_id = :course_id, teacher_id = :teacher_id
+                 WHERE id = :id"
+            );
+            $stmt->execute([
+                ':name'       => $data['class_name'],
+                ':course_id'  => $data['course_id'],
+                ':teacher_id' => $data['teacher_id'],
+                ':id'         => $id,
+            ]);
+            return ['ok' => true];
+        } catch (PDOException $e) {
+            if ((string) $e->getCode() === '23000') {
+                return ['ok' => false, 'error' => 'Dữ liệu lớp học bị trùng hoặc khóa học/giáo viên không hợp lệ.'];
+            }
+            return ['ok' => false, 'error' => 'Không thể cập nhật lớp học, vui lòng thử lại.'];
+        }
     }
 
-    public function countClassDependencies(int $classId): array
+    public function classHasRelatedRecords(int $classId): bool
     {
-        $stmtEnroll = $this->conn->prepare("SELECT COUNT(*) FROM enrollments WHERE class_id = :cid");
-        $stmtEnroll->execute([':cid' => $classId]);
-
-        $stmtSched = $this->conn->prepare("SELECT COUNT(*) FROM schedules WHERE class_id = :cid");
-        $stmtSched->execute([':cid' => $classId]);
-
-        return [
-            'enrollments' => (int) $stmtEnroll->fetchColumn(),
-            'schedules'   => (int) $stmtSched->fetchColumn(),
-        ];
+        $tables = ['enrollments', 'schedules', 'scores', 'attendances'];
+        foreach ($tables as $table) {
+            $stmt = $this->conn->prepare("SELECT COUNT(*) FROM {$table} WHERE class_id = :cid");
+            $stmt->execute([':cid' => $classId]);
+            if ((int) $stmt->fetchColumn() > 0) {
+                return true;
+            }
+        }
+        return false;
     }
 
-    public function deleteClass(int $id): bool
+    public function deleteClass(int $id): array
     {
-        $stmt = $this->conn->prepare("DELETE FROM classes WHERE id = :id");
-        return $stmt->execute([':id' => $id]);
+        try {
+            $stmt = $this->conn->prepare("DELETE FROM classes WHERE id = :id");
+            $stmt->execute([':id' => $id]);
+            return ['ok' => true];
+        } catch (PDOException $e) {
+            return ['ok' => false, 'error' => 'Không thể xóa lớp học do đang có dữ liệu liên kết.'];
+        }
     }
 }
