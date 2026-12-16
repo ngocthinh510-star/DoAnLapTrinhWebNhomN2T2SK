@@ -29,7 +29,6 @@ abstract class BaseController
         $files = [];
         if ($withLayout) {
             $files[] = $viewsDir . '/layouts/header.php';
-            $files[] = $viewsDir . '/layouts/sidebar.php';
         }
         $files[] = $viewsDir . "/{$view}.php";
         if ($withLayout) {
