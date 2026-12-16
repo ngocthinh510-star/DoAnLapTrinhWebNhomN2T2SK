@@ -1,0 +1,561 @@
+<?php
+declare(strict_types=1);
+
+class AdminModel
+{
+    private PDO $conn;
+
+    public function __construct()
+    {
+        $database = new Database();
+        $this->conn = $database->getConnection();
+    }
+
+    // ==================== 0. DASHBOARD ====================
+
+    public function getDashboardStats(): array
+    {
+        return [
+            'total_users'   => (int) $this->conn->query("SELECT COUNT(*) FROM users")->fetchColumn(),
+            'total_courses' => (int) $this->conn->query("SELECT COUNT(*) FROM courses")->fetchColumn(),
+            'total_classes' => (int) $this->conn->query("SELECT COUNT(*) FROM classes")->fetchColumn(),
+        ];
+    }
+
+    // ==================== 1. QUẢN LÝ TÀI KHOẢN (USERS) ====================
+
+    public function searchUsers(string $keyword = '', string $role = '', string $status = '', int $page = 1, int $limit = 10): array
+    {
+        $page   = max(1, $page);
+        $limit  = max(1, $limit);
+        $offset = ($page - 1) * $limit;
+
+        $where  = [];
+        $params = [];
+
+        if ($keyword !== '') {
+            $where[]       = "(username LIKE :kw OR full_name LIKE :kw OR email LIKE :kw)";
+            $params[':kw'] = '%' . $keyword . '%';
+        }
+        if ($role !== '') {
+            $where[]         = "role = :role";
+            $params[':role'] = $role;
+        }
+        if ($status !== '') {
+            $where[]           = "status = :status";
+            $params[':status'] = $status;
+        }
+
+        $whereSql = !empty($where) ? ('WHERE ' . implode(' AND ', $where)) : '';
+
+        // Đếm tổng bản ghi
+        $countStmt = $this->conn->prepare("SELECT COUNT(*) FROM users {$whereSql}");
+        foreach ($params as $key => $val) {
+            $countStmt->bindValue($key, $val, PDO::PARAM_STR);
+        }
+        $countStmt->execute();
+        $total = (int) $countStmt->fetchColumn();
+
+        // Lấy dữ liệu trang hiện tại (bắt buộc bindValue PDO::PARAM_INT cho LIMIT & OFFSET)
+        $sql = "SELECT id, username, full_name, email, role, status, created_at
+                FROM users
+                {$whereSql}
+                ORDER BY id DESC
+                LIMIT :limit OFFSET :offset";
+        $stmt = $this->conn->prepare($sql);
+        foreach ($params as $key => $val) {
+            $stmt->bindValue($key, $val, PDO::PARAM_STR);
+        }
+        $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
+        $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
+        $stmt->execute();
+
+        return [
+            'users' => $stmt->fetchAll(PDO::FETCH_ASSOC),
+            'total' => $total,
+        ];
+    }
+
+    public function getUserById(int $id): ?array
+    {
+        $stmt = $this->conn->prepare(
+            "SELECT id, username, full_name, email, role, status, created_at
+             FROM users WHERE id = :id LIMIT 1"
+        );
+        $stmt->execute([':id' => $id]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        return $row ?: null;
+    }
+
+    public function getUserProfile(int $userId, string $role): array
+    {
+        if ($role === 'teacher') {
+            $stmt = $this->conn->prepare("SELECT phone FROM teachers WHERE user_id = :uid LIMIT 1");
+            $stmt->execute([':uid' => $userId]);
+            return $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
+        }
+        if ($role === 'parent') {
+            $stmt = $this->conn->prepare("SELECT phone FROM parents WHERE user_id = :uid LIMIT 1");
+            $stmt->execute([':uid' => $userId]);
+            return $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
+        }
+        if ($role === 'student') {
+            $stmt = $this->conn->prepare("SELECT parent_id, date_of_birth FROM students WHERE user_id = :uid LIMIT 1");
+            $stmt->execute([':uid' => $userId]);
+            return $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
+        }
+        return [];
+    }
+
+    public function getAllParents(): array
+    {
+        $sql = "SELECT p.id, u.full_name
+                FROM parents p
+                INNER JOIN users u ON p.user_id = u.id
+                ORDER BY u.full_name ASC";
+        return $this->conn->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function parentExists(int $parentId): bool
+    {
+        $stmt = $this->conn->prepare("SELECT COUNT(*) FROM parents WHERE id = :id");
+        $stmt->execute([':id' => $parentId]);
+        return (int) $stmt->fetchColumn() > 0;
+    }
+
+    public function isUsernameUsed(string $username, ?int $exceptId = null): bool
+    {
+        $sql = "SELECT COUNT(*) FROM users WHERE username = :username";
+        if ($exceptId !== null) {
+            $sql .= " AND id != :id";
+        }
+        $stmt = $this->conn->prepare($sql);
+        $stmt->bindValue(':username', $username, PDO::PARAM_STR);
+        if ($exceptId !== null) {
+            $stmt->bindValue(':id', $exceptId, PDO::PARAM_INT);
+        }
+        $stmt->execute();
+        return (int) $stmt->fetchColumn() > 0;
+    }
+
+    public function isEmailUsed(?string $email, ?int $exceptId = null): bool
+    {
+        if ($email === null || trim($email) === '') {
+            return false;
+        }
+        $sql = "SELECT COUNT(*) FROM users WHERE email = :email";
+        if ($exceptId !== null) {
+            $sql .= " AND id != :id";
+        }
+        $stmt = $this->conn->prepare($sql);
+        $stmt->bindValue(':email', $email, PDO::PARAM_STR);
+        if ($exceptId !== null) {
+            $stmt->bindValue(':id', $exceptId, PDO::PARAM_INT);
+        }
+        $stmt->execute();
+        return (int) $stmt->fetchColumn() > 0;
+    }
+
+    public function createUserWithProfile(array $data): array
+    {
+        $email    = ($data['email'] === '') ? null : $data['email'];
+        $phone    = (($data['phone'] ?? '') === '') ? null : $data['phone'];
+        $parentId = (($data['parent_id'] ?? '') === '') ? null : (int) $data['parent_id'];
+        $dob      = (($data['date_of_birth'] ?? '') === '') ? null : $data['date_of_birth'];
+
+        try {
+            $this->conn->beginTransaction();
+
+            $stmt = $this->conn->prepare(
+                "INSERT INTO users (username, email, password_hash, full_name, role, status)
+                 VALUES (:username, :email, :password_hash, :full_name, :role, 'active')"
+            );
+            $stmt->execute([
+                ':username'      => $data['username'],
+                ':email'         => $email,
+                ':password_hash' => $data['password_hash'],
+                ':full_name'     => $data['full_name'],
+                ':role'          => $data['role'],
+            ]);
+            $userId = (int) $this->conn->lastInsertId();
+
+            if ($data['role'] === 'teacher') {
+                $stmt = $this->conn->prepare("INSERT INTO teachers (user_id, phone) VALUES (:uid, :phone)");
+                $stmt->execute([':uid' => $userId, ':phone' => $phone]);
+            } elseif ($data['role'] === 'parent') {
+                $stmt = $this->conn->prepare("INSERT INTO parents (user_id, phone) VALUES (:uid, :phone)");
+                $stmt->execute([':uid' => $userId, ':phone' => $phone]);
+            } elseif ($data['role'] === 'student') {
+                $stmt = $this->conn->prepare(
+                    "INSERT INTO students (user_id, parent_id, date_of_birth) VALUES (:uid, :pid, :dob)"
+                );
+                $stmt->execute([':uid' => $userId, ':pid' => $parentId, ':dob' => $dob]);
+            }
+
+            $this->conn->commit();
+            return ['ok' => true];
+        } catch (PDOException $e) {
+            if ($this->conn->inTransaction()) {
+                $this->conn->rollBack();
+            }
+            if ((string) $e->getCode() === '23000') {
+                return ['ok' => false, 'error' => 'Tên đăng nhập hoặc email đã tồn tại.'];
+            }
+            return ['ok' => false, 'error' => 'Không thể tạo tài khoản, vui lòng thử lại.'];
+        }
+    }
+
+    public function updateUserWithProfile(int $id, array $data): array
+    {
+        $email    = ($data['email'] === '') ? null : $data['email'];
+        $phone    = (($data['phone'] ?? '') === '') ? null : $data['phone'];
+        $parentId = (($data['parent_id'] ?? '') === '') ? null : (int) $data['parent_id'];
+        $dob      = (($data['date_of_birth'] ?? '') === '') ? null : $data['date_of_birth'];
+
+        try {
+            $this->conn->beginTransaction();
+
+            // Lấy role thật từ CSDL (không đổi role)
+            $stmtRole = $this->conn->prepare("SELECT role FROM users WHERE id = :id LIMIT 1");
+            $stmtRole->execute([':id' => $id]);
+            $role = $stmtRole->fetchColumn();
+
+            if ($role === false) {
+                $this->conn->rollBack();
+                return ['ok' => false, 'error' => 'Tài khoản không tồn tại.'];
+            }
+
+            $stmtUser = $this->conn->prepare("UPDATE users SET full_name = :n, email = :e WHERE id = :id");
+            $stmtUser->execute([
+                ':n'  => $data['full_name'],
+                ':e'  => $email,
+                ':id' => $id,
+            ]);
+
+            // ON DUPLICATE KEY UPDATE: có hồ sơ rồi thì UPDATE, chưa có (tạo thẳng từ DB) thì tự INSERT
+            if ($role === 'teacher') {
+                $stmt = $this->conn->prepare(
+                    "INSERT INTO teachers (user_id, phone) VALUES (:uid, :phone)
+                     ON DUPLICATE KEY UPDATE phone = VALUES(phone)"
+                );
+                $stmt->execute([':uid' => $id, ':phone' => $phone]);
+            } elseif ($role === 'parent') {
+                $stmt = $this->conn->prepare(
+                    "INSERT INTO parents (user_id, phone) VALUES (:uid, :phone)
+                     ON DUPLICATE KEY UPDATE phone = VALUES(phone)"
+                );
+                $stmt->execute([':uid' => $id, ':phone' => $phone]);
+            } elseif ($role === 'student') {
+                $stmt = $this->conn->prepare(
+                    "INSERT INTO students (user_id, parent_id, date_of_birth) VALUES (:uid, :pid, :dob)
+                     ON DUPLICATE KEY UPDATE parent_id = VALUES(parent_id), date_of_birth = VALUES(date_of_birth)"
+                );
+                $stmt->execute([':uid' => $id, ':pid' => $parentId, ':dob' => $dob]);
+            }
+
+            $this->conn->commit();
+            return ['ok' => true];
+        } catch (PDOException $e) {
+            if ($this->conn->inTransaction()) {
+                $this->conn->rollBack();
+            }
+            if ((string) $e->getCode() === '23000') {
+                return ['ok' => false, 'error' => 'Email đã được sử dụng bởi tài khoản khác.'];
+            }
+            return ['ok' => false, 'error' => 'Không thể cập nhật tài khoản, vui lòng thử lại.'];
+        }
+    }
+
+    public function countActiveAdmins(): int
+    {
+        $stmt = $this->conn->query("SELECT COUNT(*) FROM users WHERE role = 'admin' AND status = 'active'");
+        return (int) $stmt->fetchColumn();
+    }
+
+    public function updateUserStatus(int $id, string $status): bool
+    {
+        $stmt = $this->conn->prepare("UPDATE users SET status = :s WHERE id = :id");
+        return $stmt->execute([':s' => $status, ':id' => $id]);
+    }
+
+    public function resetPassword(int $id, string $newPasswordHash): bool
+    {
+        $stmt = $this->conn->prepare("UPDATE users SET password_hash = :p WHERE id = :id");
+        return $stmt->execute([':p' => $newPasswordHash, ':id' => $id]);
+    }
+    // ==================== 2. QUẢN LÝ KHÓA HỌC (COURSES) ====================
+
+    public function searchCourses(string $keyword = '', int $page = 1, int $limit = 10): array
+    {
+        $page   = max(1, $page);
+        $limit  = max(1, $limit);
+        $offset = ($page - 1) * $limit;
+
+        $where  = [];
+        $params = [];
+
+        if ($keyword !== '') {
+            $where[]       = "c.course_name LIKE :kw";
+            $params[':kw'] = '%' . $keyword . '%';
+        }
+
+        $whereSql = !empty($where) ? ('WHERE ' . implode(' AND ', $where)) : '';
+
+        $countStmt = $this->conn->prepare("SELECT COUNT(*) FROM courses c {$whereSql}");
+        foreach ($params as $key => $val) {
+            $countStmt->bindValue($key, $val, PDO::PARAM_STR);
+        }
+        $countStmt->execute();
+        $total = (int) $countStmt->fetchColumn();
+
+        $sql = "SELECT c.id, c.course_name, c.start_date, c.end_date,
+                       (SELECT COUNT(*) FROM classes cl WHERE cl.course_id = c.id) AS total_classes
+                FROM courses c
+                {$whereSql}
+                ORDER BY c.id DESC
+                LIMIT :limit OFFSET :offset";
+        $stmt = $this->conn->prepare($sql);
+        foreach ($params as $key => $val) {
+            $stmt->bindValue($key, $val, PDO::PARAM_STR);
+        }
+        $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
+        $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
+        $stmt->execute();
+
+        return [
+            'courses' => $stmt->fetchAll(PDO::FETCH_ASSOC),
+            'total'   => $total,
+        ];
+    }
+
+    public function getCourseById(int $id): ?array
+    {
+        $stmt = $this->conn->prepare(
+            "SELECT id, course_name, start_date, end_date FROM courses WHERE id = :id LIMIT 1"
+        );
+        $stmt->execute([':id' => $id]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        return $row ?: null;
+    }
+
+    public function isCourseNameUsed(string $courseName, ?int $exceptId = null): bool
+    {
+        $sql = "SELECT COUNT(*) FROM courses WHERE course_name = :name";
+        if ($exceptId !== null) {
+            $sql .= " AND id != :id";
+        }
+        $stmt = $this->conn->prepare($sql);
+        $stmt->bindValue(':name', $courseName, PDO::PARAM_STR);
+        if ($exceptId !== null) {
+            $stmt->bindValue(':id', $exceptId, PDO::PARAM_INT);
+        }
+        $stmt->execute();
+        return (int) $stmt->fetchColumn() > 0;
+    }
+
+    public function createCourse(array $data): bool
+    {
+        $stmt = $this->conn->prepare(
+            "INSERT INTO courses (course_name, start_date, end_date)
+             VALUES (:name, :start_date, :end_date)"
+        );
+        return $stmt->execute([
+            ':name'       => $data['course_name'],
+            ':start_date' => $data['start_date'] !== '' ? $data['start_date'] : null,
+            ':end_date'   => $data['end_date'] !== '' ? $data['end_date'] : null,
+        ]);
+    }
+
+    public function updateCourse(int $id, array $data): bool
+    {
+        $stmt = $this->conn->prepare(
+            "UPDATE courses
+             SET course_name = :name, start_date = :start_date, end_date = :end_date
+             WHERE id = :id"
+        );
+        return $stmt->execute([
+            ':name'       => $data['course_name'],
+            ':start_date' => $data['start_date'] !== '' ? $data['start_date'] : null,
+            ':end_date'   => $data['end_date'] !== '' ? $data['end_date'] : null,
+            ':id'         => $id,
+        ]);
+    }
+
+    public function countClassesByCourse(int $courseId): int
+    {
+        $stmt = $this->conn->prepare("SELECT COUNT(*) FROM classes WHERE course_id = :cid");
+        $stmt->execute([':cid' => $courseId]);
+        return (int) $stmt->fetchColumn();
+    }
+
+    public function deleteCourse(int $id): bool
+    {
+        $stmt = $this->conn->prepare("DELETE FROM courses WHERE id = :id");
+        return $stmt->execute([':id' => $id]);
+    }
+    // ==================== 3. QUẢN LÝ LỚP HỌC (CLASSES) ====================
+
+    public function searchClasses(string $keyword = '', int $courseId = 0, int $teacherId = 0, int $page = 1, int $limit = 10): array
+    {
+        $page   = max(1, $page);
+        $limit  = max(1, $limit);
+        $offset = ($page - 1) * $limit;
+
+        $where  = [];
+        $params = [];
+
+        if ($keyword !== '') {
+            $where[]       = "cl.class_name LIKE :kw";
+            $params[':kw'] = '%' . $keyword . '%';
+        }
+        if ($courseId > 0) {
+            $where[]        = "cl.course_id = :cid";
+            $params[':cid'] = $courseId;
+        }
+        if ($teacherId > 0) {
+            $where[]        = "cl.teacher_id = :tid";
+            $params[':tid'] = $teacherId;
+        }
+
+        $whereSql = !empty($where) ? ('WHERE ' . implode(' AND ', $where)) : '';
+
+        $countStmt = $this->conn->prepare("SELECT COUNT(*) FROM classes cl {$whereSql}");
+        foreach ($params as $key => $val) {
+            $countStmt->bindValue($key, $val, is_int($val) ? PDO::PARAM_INT : PDO::PARAM_STR);
+        }
+        $countStmt->execute();
+        $total = (int) $countStmt->fetchColumn();
+
+        $sql = "SELECT cl.id, cl.class_name, cl.course_id, cl.teacher_id,
+                       c.course_name,
+                       u.full_name AS teacher_name,
+                       (SELECT COUNT(*) FROM enrollments e WHERE e.class_id = cl.id) AS total_students
+                FROM classes cl
+                LEFT JOIN courses c ON cl.course_id = c.id
+                LEFT JOIN teachers t ON cl.teacher_id = t.id
+                LEFT JOIN users u ON t.user_id = u.id
+                {$whereSql}
+                ORDER BY cl.id DESC
+                LIMIT :limit OFFSET :offset";
+
+        $stmt = $this->conn->prepare($sql);
+        foreach ($params as $key => $val) {
+            $stmt->bindValue($key, $val, is_int($val) ? PDO::PARAM_INT : PDO::PARAM_STR);
+        }
+        $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
+        $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
+        $stmt->execute();
+
+        return [
+            'classes' => $stmt->fetchAll(PDO::FETCH_ASSOC),
+            'total'   => $total,
+        ];
+    }
+
+    public function getAllCoursesForSelect(): array
+    {
+        $sql = "SELECT id, course_name, start_date, end_date
+                FROM courses
+                ORDER BY id DESC";
+        return $this->conn->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function getAllTeachersForSelect(): array
+    {
+        $sql = "SELECT t.id, u.full_name, u.email, t.phone, u.status
+                FROM teachers t
+                INNER JOIN users u ON t.user_id = u.id
+                ORDER BY u.full_name ASC";
+        return $this->conn->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function teacherExists(int $teacherId): bool
+    {
+        $stmt = $this->conn->prepare("SELECT COUNT(*) FROM teachers WHERE id = :id");
+        $stmt->execute([':id' => $teacherId]);
+        return (int) $stmt->fetchColumn() > 0;
+    }
+
+    public function getClassById(int $id): ?array
+    {
+        $stmt = $this->conn->prepare(
+            "SELECT id, class_name, course_id, teacher_id
+             FROM classes WHERE id = :id LIMIT 1"
+        );
+        $stmt->execute([':id' => $id]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        return $row ?: null;
+    }
+
+    public function isClassNameUsed(string $className, ?int $courseId = null, ?int $exceptId = null): bool
+    {
+        $sql = "SELECT COUNT(*) FROM classes WHERE class_name = :name";
+        if ($courseId !== null) {
+            $sql .= " AND course_id = :cid";
+        } else {
+            $sql .= " AND course_id IS NULL";
+        }
+        if ($exceptId !== null) {
+            $sql .= " AND id != :id";
+        }
+
+        $stmt = $this->conn->prepare($sql);
+        $stmt->bindValue(':name', $className, PDO::PARAM_STR);
+        if ($courseId !== null) {
+            $stmt->bindValue(':cid', $courseId, PDO::PARAM_INT);
+        }
+        if ($exceptId !== null) {
+            $stmt->bindValue(':id', $exceptId, PDO::PARAM_INT);
+        }
+        $stmt->execute();
+        return (int) $stmt->fetchColumn() > 0;
+    }
+
+    public function createClass(array $data): bool
+    {
+        $stmt = $this->conn->prepare(
+            "INSERT INTO classes (class_name, course_id, teacher_id)
+             VALUES (:name, :course_id, :teacher_id)"
+        );
+        return $stmt->execute([
+            ':name'       => $data['class_name'],
+            ':course_id'  => $data['course_id'],
+            ':teacher_id' => $data['teacher_id'],
+        ]);
+    }
+
+    public function updateClass(int $id, array $data): bool
+    {
+        $stmt = $this->conn->prepare(
+            "UPDATE classes
+             SET class_name = :name, course_id = :course_id, teacher_id = :teacher_id
+             WHERE id = :id"
+        );
+        return $stmt->execute([
+            ':name'       => $data['class_name'],
+            ':course_id'  => $data['course_id'],
+            ':teacher_id' => $data['teacher_id'],
+            ':id'         => $id,
+        ]);
+    }
+
+    public function countClassDependencies(int $classId): array
+    {
+        $stmtEnroll = $this->conn->prepare("SELECT COUNT(*) FROM enrollments WHERE class_id = :cid");
+        $stmtEnroll->execute([':cid' => $classId]);
+
+        $stmtSched = $this->conn->prepare("SELECT COUNT(*) FROM schedules WHERE class_id = :cid");
+        $stmtSched->execute([':cid' => $classId]);
+
+        return [
+            'enrollments' => (int) $stmtEnroll->fetchColumn(),
+            'schedules'   => (int) $stmtSched->fetchColumn(),
+        ];
+    }
+
+    public function deleteClass(int $id): bool
+    {
+        $stmt = $this->conn->prepare("DELETE FROM classes WHERE id = :id");
+        return $stmt->execute([':id' => $id]);
+    }
+}
