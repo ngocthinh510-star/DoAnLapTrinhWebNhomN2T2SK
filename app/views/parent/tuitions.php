@@ -20,17 +20,6 @@ $statusMeta = [
         <h1 class="h4 mb-1">Học phí: <?= e($studentName) ?></h1>
         <p class="text-secondary small mb-0">Danh sách các khoản học phí và trạng thái thanh toán.</p>
     </div>
-    <div class="d-flex flex-wrap gap-2">
-        <a class="btn btn-sm btn-outline-secondary" href="<?= e($baseUrl . 'index.php?controller=parent&action=index') ?>">
-            Danh sách con
-        </a>
-        <a class="btn btn-sm btn-outline-primary" href="<?= e($baseUrl . 'index.php?controller=parent&action=attendance&id=' . $studentId) ?>">
-            Chuyên cần
-        </a>
-        <a class="btn btn-sm btn-outline-primary" href="<?= e($baseUrl . 'index.php?controller=parent&action=scores&id=' . $studentId) ?>">
-            Bảng điểm
-        </a>
-    </div>
 </div>
 
 <?php if (!empty($flash) && is_array($flash)): ?>
