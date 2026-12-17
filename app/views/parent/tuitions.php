@@ -31,7 +31,7 @@ $tuitions    = is_array($tuitions ?? null) ? $tuitions : [];
             <table class="table table-hover align-middle mb-0">
                 <thead class="table-light">
                     <tr>
-                        <th scope="col">Số thứ tự</th>
+                        <th scope="col">STT</th>
                         <th scope="col">Tên khóa</th>
                         <th scope="col">Ngày bắt đầu</th>
                         <th scope="col">Ngày kết thúc</th>
@@ -43,27 +43,21 @@ $tuitions    = is_array($tuitions ?? null) ? $tuitions : [];
                     <?php foreach ($tuitions as $index => $row): ?>
                         <?php
                         $stt        = $index + 1;
-                        $courseName = trim((string) ($row['course_names'] ?? ''));
-                        if ($courseName === '') {
-                            $courseName = (string) ($row['title'] ?? '—');
-                        }
-                        $startDate = (string) ($row['start_date'] ?? '');
-                        $endDate   = (string) ($row['end_date'] ?? '');
-                        $amountRaw = $row['amount'] ?? 0;
-                        $amountStr = is_numeric($amountRaw)
+                        $courseName = trim((string) ($row['course_name'] ?? ''));
+                        $startDate  = (string) ($row['start_date'] ?? '');
+                        $endDate    = (string) ($row['end_date'] ?? '');
+                        $amountRaw  = $row['amount'] ?? 0;
+                        $amountStr  = is_numeric($amountRaw)
                             ? number_format((float) $amountRaw, 0, ',', '.') . ' đ'
                             : (string) $amountRaw;
 
                         $rawPaidDate = trim((string) ($row['paid_date'] ?? ''));
-                        if ($rawPaidDate === '') {
-                            $rawPaidDate = trim((string) ($row['due_date'] ?? ''));
-                        }
-                        $dt = $rawPaidDate !== '' ? DateTime::createFromFormat('Y-m-d', $rawPaidDate) : false;
+                        $dt          = $rawPaidDate !== '' ? DateTime::createFromFormat('Y-m-d', $rawPaidDate) : false;
                         $paidDateStr = $dt !== false ? $dt->format('d-m-Y') : $rawPaidDate;
                         ?>
                         <tr>
                             <td><?= $stt ?></td>
-                            <td class="fw-semibold"><?= e($courseName) ?></td>
+                            <td class="fw-semibold"><?= e($courseName !== '' ? $courseName : '—') ?></td>
                             <td><?= e($startDate !== '' ? $startDate : '—') ?></td>
                             <td><?= e($endDate !== '' ? $endDate : '—') ?></td>
                             <td><?= e($amountStr) ?></td>
@@ -75,5 +69,3 @@ $tuitions    = is_array($tuitions ?? null) ? $tuitions : [];
         </div>
     <?php endif; ?>
 </div>
-
-
