@@ -10,12 +10,10 @@ class StudentController extends BaseController
 
     public function __construct()
     {
-        // Kiểm tra tài khoản có quyền học viên.
         $this->requireRole('student');
 
         $this->model = new StudentModel();
 
-        // Lấy ID hồ sơ học viên từ tài khoản đang đăng nhập.
         $userModel = new UserModel();
 
         $studentId = $userModel->getProfileId(
@@ -31,18 +29,22 @@ class StudentController extends BaseController
         $this->studentId = $studentId;
     }
 
-    // Trang chủ học viên.
     public function index(): void
     {
-        $this->redirect('student', 'schedule');
+        $profile = $this->model->getStudentProfile($this->studentId);
+        $classes = $this->model->getClassesByStudent($this->studentId);
+        $summary = $this->model->getStudentSummary($this->studentId);
+
+        $this->render('student/index', [
+            'profile' => $profile,
+            'classes' => $classes,
+            'summary' => $summary
+        ]);
     }
 
-    // Xem thời khóa biểu.
     public function schedule(): void
     {
-        $schedules = $this->model->getScheduleByStudent(
-            $this->studentId
-        );
+        $schedules = $this->model->getScheduleByStudent($this->studentId);
 
         $dayNames = [
             2 => 'Thứ 2',
@@ -60,41 +62,30 @@ class StudentController extends BaseController
         ]);
     }
 
-    // Xem bảng điểm.
     public function scores(): void
     {
-        $scores = $this->model->getScoresByStudent(
-            $this->studentId
-        );
+        $scores = $this->model->getScoresByStudent($this->studentId);
 
         $this->render('student/scores', [
             'scores' => $scores
         ]);
     }
 
-    // Xem thông tin học phí.
     public function tuitions(): void
     {
-        $tuitions = $this->model->getTuitionsByStudent(
-            $this->studentId
-        );
+        $tuitions = $this->model->getTuitionsByStudent($this->studentId);
 
         $this->render('student/tuitions', [
             'tuitions' => $tuitions
         ]);
     }
 
-    // Chức năng điểm danh đang chờ triển khai.
-        // Xem lịch sử chuyên cần.
     public function attendance(): void
     {
-        $attendances = $this->model->getAttendanceByStudent(
-            $this->studentId
-        );
+        $attendances = $this->model->getAttendanceByStudent($this->studentId);
 
         $this->render('student/attendance', [
             'attendances' => $attendances
         ]);
     }
 }
-    
