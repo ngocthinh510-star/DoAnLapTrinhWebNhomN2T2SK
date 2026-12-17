@@ -49,11 +49,17 @@ $tuitions    = is_array($tuitions ?? null) ? $tuitions : [];
                         }
                         $startDate = (string) ($row['start_date'] ?? '');
                         $endDate   = (string) ($row['end_date'] ?? '');
-                        $amountRaw = $row['amount'] ?? 4000000;
+                        $amountRaw = $row['amount'] ?? 0;
                         $amountStr = is_numeric($amountRaw)
                             ? number_format((float) $amountRaw, 0, ',', '.') . ' đ'
                             : (string) $amountRaw;
-                        $paidDate  = (string) ($row['paid_date'] ?? '25-11-2026');
+
+                        $rawPaidDate = trim((string) ($row['paid_date'] ?? ''));
+                        if ($rawPaidDate === '') {
+                            $rawPaidDate = trim((string) ($row['due_date'] ?? ''));
+                        }
+                        $dt = $rawPaidDate !== '' ? DateTime::createFromFormat('Y-m-d', $rawPaidDate) : false;
+                        $paidDateStr = $dt !== false ? $dt->format('d-m-Y') : $rawPaidDate;
                         ?>
                         <tr>
                             <td><?= $stt ?></td>
@@ -61,7 +67,7 @@ $tuitions    = is_array($tuitions ?? null) ? $tuitions : [];
                             <td><?= e($startDate !== '' ? $startDate : '—') ?></td>
                             <td><?= e($endDate !== '' ? $endDate : '—') ?></td>
                             <td><?= e($amountStr) ?></td>
-                            <td><?= e($paidDate !== '' ? $paidDate : '—') ?></td>
+                            <td><?= e($paidDateStr !== '' ? $paidDateStr : '—') ?></td>
                         </tr>
                     <?php endforeach; ?>
                 </tbody>
@@ -69,3 +75,5 @@ $tuitions    = is_array($tuitions ?? null) ? $tuitions : [];
         </div>
     <?php endif; ?>
 </div>
+
+
