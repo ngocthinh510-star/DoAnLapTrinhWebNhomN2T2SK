@@ -908,26 +908,19 @@ class AdminController extends BaseController
     {
         $this->requirePostWithCsrf();
 
-        $group = (string) ($_POST['group'] ?? 'notification');
+        $group = trim((string) ($_POST['group'] ?? 'notification'));
         if (!in_array($group, ['notification', 'website', 'general'], true)) {
             $group = 'notification';
         }
 
-        $pairs = [];
-
-        if ($group === 'notification') {
-            $pairs = [
-                'notify_internal'   => isset($_POST['notify_internal']) ? '1' : '0',
-                'notify_bell'       => isset($_POST['notify_bell']) ? '1' : '0',
+        $pairs = match ($group) {
+            'notification' => [
                 'tpl_account_title' => trim((string) ($_POST['tpl_account_title'] ?? '')),
                 'tpl_account_body'  => trim((string) ($_POST['tpl_account_body'] ?? '')),
                 'tpl_reset_title'   => trim((string) ($_POST['tpl_reset_title'] ?? '')),
                 'tpl_reset_body'    => trim((string) ($_POST['tpl_reset_body'] ?? '')),
-                'tpl_error_title'   => trim((string) ($_POST['tpl_error_title'] ?? '')),
-                'tpl_error_msg'     => trim((string) ($_POST['tpl_error_msg'] ?? '')),
-            ];
-        } elseif ($group === 'website') {
-            $pairs = [
+            ],
+            'website' => [
                 'site_name'        => trim((string) ($_POST['site_name'] ?? '')),
                 'hotline'          => trim((string) ($_POST['hotline'] ?? '')),
                 'support_email'    => trim((string) ($_POST['support_email'] ?? '')),
@@ -936,26 +929,33 @@ class AdminController extends BaseController
                 'meta_title'       => trim((string) ($_POST['meta_title'] ?? '')),
                 'meta_description' => trim((string) ($_POST['meta_description'] ?? '')),
                 'meta_keywords'    => trim((string) ($_POST['meta_keywords'] ?? '')),
-            ];
-        } elseif ($group === 'general') {
-            $pairs = [
-                'date_format' => (string) ($_POST['date_format'] ?? 'd/m/Y'),
-                'timezone'    => (string) ($_POST['timezone'] ?? 'Asia/Ho_Chi_Minh'),
-                'language'    => (string) ($_POST['language'] ?? 'vi'),
-            ];
+            ],
+            'general' => [
+                'date_format' => in_array($_POST['date_format'] ?? '', ['d/m/Y', 'Y-m-d'], true)
+                    ? (string) $_POST['date_format']
+                    : 'd/m/Y',
+                'timezone'    => trim((string) ($_POST['timezone'] ?? 'Asia/Ho_Chi_Minh')) ?: 'Asia/Ho_Chi_Minh',
+                'language'    => in_array($_POST['language'] ?? '', ['vi', 'en'], true)
+                    ? (string) $_POST['language']
+                    : 'vi',
+            ],
+        };
+
+        try {
+            $this->model->saveSettingsBatch($pairs, $group);
+            $this->setFlash('success', 'Đã lưu cấu hình hệ thống thành công.');
+        } catch (Throwable $e) {
+            $this->setFlash('danger', 'Lưu cấu hình thất bại: ' . $e->getMessage());
         }
 
-        $this->model->saveSettingsBatch($pairs, $group);
-        $this->setFlash('success', 'Đã lưu cấu hình hệ thống thành công.');
-        header('Location: index.php?controller=admin&action=settings&tab=' . urlencode($group));
-        exit;
+        $this->redirect('admin', 'settings', ['tab' => $group]);
     }
 
     public function testNotification(): void
     {
         $this->requirePostWithCsrf();
 
-        $type     = (string) ($_POST['test_type'] ?? 'account');
+        $type     = trim((string) ($_POST['test_type'] ?? 'account'));
         $settings = $this->model->getAllSettings();
 
         $sampleData = [
@@ -965,26 +965,20 @@ class AdminController extends BaseController
             '{ThoiGianHieuLuc}' => '15 phút',
         ];
 
-        $title = match ($type) {
-            'reset' => $settings['tpl_reset_title'] ?? 'Yêu cầu đặt lại mật khẩu',
-            'error' => $settings['tpl_error_title'] ?? 'Thông báo bảo trì hệ thống',
-            default => $settings['tpl_account_title'] ?? 'Chào mừng {HoTen}',
-        };
-        $body = match ($type) {
-            'reset' => $settings['tpl_reset_body'] ?? 'Link: {LinkReset}',
-            'error' => $settings['tpl_error_msg'] ?? 'Hệ thống đang bảo trì.',
-            default => $settings['tpl_account_body'] ?? 'Tài khoản: {TenDangNhap}',
-        };
+        if ($type === 'reset') {
+            $title = $settings['tpl_reset_title'] ?? 'Yêu cầu đặt lại mật khẩu';
+            $body  = $settings['tpl_reset_body'] ?? 'Nhấn vào {LinkReset} để đặt lại mật khẩu (hiệu lực {ThoiGianHieuLuc}).';
+        } else {
+            $title = $settings['tpl_account_title'] ?? 'Chào mừng {HoTen} đến với hệ thống';
+            $body  = $settings['tpl_account_body'] ?? 'Xin chào {HoTen}, tài khoản của bạn là: {TenDangNhap}.';
+        }
 
-        $renderedTitle = strtr($title, $sampleData);
-        $renderedBody  = strtr($body, $sampleData);
+        $_SESSION['settings_preview'] = [
+            'title' => strtr($title, $sampleData),
+            'body'  => strtr($body, $sampleData),
+        ];
 
-        $this->setFlash(
-            'success',
-            "[Xem trước trên web] Tiêu đề: \"{$renderedTitle}\" — Nội dung: \"{$renderedBody}\""
-        );
-        header('Location: index.php?controller=admin&action=settings&tab=notification');
-        exit;
+        $this->redirect('admin', 'settings', ['tab' => 'notification']);
     }
 
     // ==================== HELPER PRIVATE ====================

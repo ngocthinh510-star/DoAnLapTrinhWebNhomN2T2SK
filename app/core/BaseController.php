@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
 
-/** Rút gọn htmlspecialchars theo quy ước nhóm. Dùng trong View: <?= e($row['full_name']) ?> */
 if (!function_exists('e')) {
-    function e($value): string
+    /** @param mixed $value */
+    function e(mixed $value): string
     {
         return htmlspecialchars((string) ($value ?? ''), ENT_QUOTES, 'UTF-8');
     }
