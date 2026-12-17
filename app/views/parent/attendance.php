@@ -26,17 +26,6 @@ $statusMeta = [
         <h1 class="h4 mb-1">Chuyên cần: <?= e($studentName) ?></h1>
         <p class="text-secondary small mb-0">Thống kê và chi tiết điểm danh theo lớp và khoảng thời gian.</p>
     </div>
-    <div class="d-flex flex-wrap gap-2">
-        <a class="btn btn-sm btn-outline-secondary" href="<?= e($baseUrl . 'index.php?controller=parent&action=index') ?>">
-            Danh sách con
-        </a>
-        <a class="btn btn-sm btn-outline-primary" href="<?= e($baseUrl . 'index.php?controller=parent&action=scores&id=' . $studentId) ?>">
-            Bảng điểm
-        </a>
-        <a class="btn btn-sm btn-outline-primary" href="<?= e($baseUrl . 'index.php?controller=parent&action=tuitions&id=' . $studentId) ?>">
-            Học phí
-        </a>
-    </div>
 </div>
 
 <?php if (!empty($flash) && is_array($flash)): ?>
@@ -145,4 +134,3 @@ $statusMeta = [
         </div>
     <?php endif; ?>
 </div>
-

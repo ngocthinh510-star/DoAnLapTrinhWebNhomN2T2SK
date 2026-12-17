@@ -15,17 +15,6 @@ $scores          = is_array($scores ?? null) ? $scores : [];
         <h1 class="h4 mb-1">Bảng điểm: <?= e($studentName) ?></h1>
         <p class="text-secondary small mb-0">Kết quả các bài kiểm tra theo từng lớp học.</p>
     </div>
-    <div class="d-flex flex-wrap gap-2">
-        <a class="btn btn-sm btn-outline-secondary" href="<?= e($baseUrl . 'index.php?controller=parent&action=index') ?>">
-            Danh sách con
-        </a>
-        <a class="btn btn-sm btn-outline-primary" href="<?= e($baseUrl . 'index.php?controller=parent&action=attendance&id=' . $studentId) ?>">
-            Chuyên cần
-        </a>
-        <a class="btn btn-sm btn-outline-primary" href="<?= e($baseUrl . 'index.php?controller=parent&action=tuitions&id=' . $studentId) ?>">
-            Học phí
-        </a>
-    </div>
 </div>
 
 <?php if (!empty($flash) && is_array($flash)): ?>
