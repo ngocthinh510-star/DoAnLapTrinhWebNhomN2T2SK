@@ -5,7 +5,9 @@ $baseUrl = isset($baseUrl) && is_string($baseUrl) && $baseUrl !== ''
     ? rtrim($baseUrl, '/') . '/'
     : (defined('BASE_URL') ? rtrim((string) BASE_URL, '/') . '/' : '');
 
-$children = is_array($children ?? null) ? $children : [];
+if (!isset($children) || !is_array($children)) {
+    $children = [];
+}
 ?>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
     <div>

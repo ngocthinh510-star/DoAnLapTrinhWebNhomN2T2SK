@@ -38,6 +38,17 @@ $csrfField = class_exists('CsrfMiddleware') && method_exists('CsrfMiddleware', '
             border-radius: 999px;
             display: inline-block;
         }
+        .btn-toggle-password {
+            border-color: #ced4da;
+            color: #64748b;
+            background-color: #ffffff;
+        }
+        .btn-toggle-password:hover,
+        .btn-toggle-password:focus {
+            color: #2563eb;
+            background-color: #f8fafc;
+            border-color: #93c5fd;
+        }
     </style>
 </head>
 <body>
@@ -74,12 +85,31 @@ $csrfField = class_exists('CsrfMiddleware') && method_exists('CsrfMiddleware', '
 
                     <div class="mb-4">
                         <label for="password" class="form-label fw-medium">Mật khẩu</label>
-                        <input type="password"
-                               id="password"
-                               name="password"
-                               class="form-control"
-                               placeholder="Nhập mật khẩu"
-                               required>
+                        <div class="input-group">
+                            <input type="password"
+                                   id="password"
+                                   name="password"
+                                   class="form-control"
+                                   placeholder="Nhập mật khẩu"
+                                   required>
+                            <button type="button"
+                                    class="btn btn-toggle-password btn-toggle-password-trigger"
+                                    data-target="password"
+                                    aria-label="Hiện hoặc ẩn mật khẩu"
+                                    title="Hiện/ẩn mật khẩu">
+                                <svg class="icon-eye" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                                     stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                                    <circle cx="12" cy="12" r="3"></circle>
+                                </svg>
+                                <svg class="icon-eye-off d-none" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                                     stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path>
+                                    <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path>
+                                    <line x1="1" y1="1" x2="23" y2="23"></line>
+                                </svg>
+                            </button>
+                        </div>
                     </div>
 
                     <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold">
@@ -92,5 +122,23 @@ $csrfField = class_exists('CsrfMiddleware') && method_exists('CsrfMiddleware', '
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+document.querySelectorAll('.btn-toggle-password-trigger').forEach((btn) => {
+    btn.addEventListener('click', () => {
+        const input = document.getElementById(btn.dataset.target);
+        if (!input) return;
+
+        const isHidden = input.type === 'password';
+        input.type = isHidden ? 'text' : 'password';
+
+        const eyeOpen = btn.querySelector('.icon-eye');
+        const eyeOff  = btn.querySelector('.icon-eye-off');
+        if (eyeOpen && eyeOff) {
+            eyeOpen.classList.toggle('d-none', isHidden);
+            eyeOff.classList.toggle('d-none', !isHidden);
+        }
+    });
+});
+</script>
 </body>
 </html>

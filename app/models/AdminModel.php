@@ -34,8 +34,11 @@ class AdminModel
         $params = [];
 
         if ($keyword !== '') {
-            $where[]       = "(username LIKE :kw OR full_name LIKE :kw OR email LIKE :kw)";
-            $params[':kw'] = '%' . $keyword . '%';
+            $where[]         = "(username LIKE :kw1 OR full_name LIKE :kw2 OR email LIKE :kw3)";
+            $like            = '%' . $keyword . '%';
+            $params[':kw1']  = $like;
+            $params[':kw2']  = $like;
+            $params[':kw3']  = $like;
         }
         if ($role !== '') {
             $where[]         = "role = :role";
@@ -60,7 +63,7 @@ class AdminModel
         $sql = "SELECT id, username, full_name, email, role, status, created_at
                 FROM users
                 {$whereSql}
-                ORDER BY id DESC
+                ORDER BY id ASC
                 LIMIT :limit OFFSET :offset";
         $stmt = $this->conn->prepare($sql);
         foreach ($params as $key => $val) {
@@ -395,7 +398,7 @@ class AdminModel
     }
     // ==================== 3. QUẢN LÝ LỚP HỌC (CLASSES) ====================
 
-    public function searchClasses(string $keyword = '', int $courseId = 0, int $teacherId = 0, int $page = 1, int $limit = 10): array
+    public function searchClasses(string $keyword = '', int $courseId = 0, int $teacherId = 0, string $status = '', int $page = 1, int $limit = 10): array
     {
         $page   = max(1, $page);
         $limit  = max(1, $limit);
@@ -416,6 +419,11 @@ class AdminModel
             $where[]        = "cl.teacher_id = :tid";
             $params[':tid'] = $teacherId;
         }
+        if ($status === 'active') {
+            $where[] = "(SELECT COUNT(*) FROM enrollments e WHERE e.class_id = cl.id) >= cl.target_students AND cl.target_students > 0";
+        } elseif ($status === 'inactive') {
+            $where[] = "((SELECT COUNT(*) FROM enrollments e WHERE e.class_id = cl.id) < cl.target_students OR cl.target_students <= 0)";
+        }
 
         $whereSql = !empty($where) ? ('WHERE ' . implode(' AND ', $where)) : '';
 
@@ -426,16 +434,20 @@ class AdminModel
         $countStmt->execute();
         $total = (int) $countStmt->fetchColumn();
 
-        $sql = "SELECT cl.id, cl.class_name, cl.course_id, cl.teacher_id,
-                       c.course_name,
+        $sql = "SELECT cl.id, cl.class_name, cl.course_id, cl.teacher_id, cl.target_students,
+                       c.course_name, c.start_date AS course_start_date, c.end_date AS course_end_date,
                        u.full_name AS teacher_name,
-                       (SELECT COUNT(*) FROM enrollments e WHERE e.class_id = cl.id) AS total_students
+                       (SELECT COUNT(*) FROM enrollments e WHERE e.class_id = cl.id) AS total_students,
+                       (SELECT GROUP_CONCAT(
+                           CONCAT('T', s.day_of_week, ' (', TIME_FORMAT(s.start_time, '%H:%i'), '-', TIME_FORMAT(s.end_time, '%H:%i'), ')')
+                           ORDER BY s.day_of_week ASC, s.start_time ASC SEPARATOR ', '
+                       ) FROM schedules s WHERE s.class_id = cl.id) AS schedule_summary
                 FROM classes cl
                 LEFT JOIN courses c ON cl.course_id = c.id
                 LEFT JOIN teachers t ON cl.teacher_id = t.id
                 LEFT JOIN users u ON t.user_id = u.id
                 {$whereSql}
-                ORDER BY cl.id DESC
+                ORDER BY cl.id ASC
                 LIMIT :limit OFFSET :offset";
 
         $stmt = $this->conn->prepare($sql);
@@ -446,8 +458,16 @@ class AdminModel
         $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
         $stmt->execute();
 
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as &$row) {
+            $currentCount = (int) ($row['total_students'] ?? 0);
+            $targetCount  = (int) ($row['target_students'] ?? 15);
+            $row['can_teach'] = ($currentCount >= $targetCount && $targetCount > 0);
+        }
+        unset($row);
+
         return [
-            'classes' => $stmt->fetchAll(PDO::FETCH_ASSOC),
+            'classes' => $rows,
             'total'   => $total,
         ];
     }
@@ -456,7 +476,7 @@ class AdminModel
     {
         $sql = "SELECT id, course_name, start_date, end_date
                 FROM courses
-                ORDER BY id DESC";
+                ORDER BY id ASC";
         return $this->conn->query($sql)->fetchAll(PDO::FETCH_ASSOC);
     }
 
@@ -479,12 +499,58 @@ class AdminModel
     public function getClassById(int $id): ?array
     {
         $stmt = $this->conn->prepare(
-            "SELECT id, class_name, course_id, teacher_id
+            "SELECT id, class_name, course_id, teacher_id, target_students
              FROM classes WHERE id = :id LIMIT 1"
         );
         $stmt->execute([':id' => $id]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         return $row ?: null;
+    }
+
+    public function getClassStudentCount(int $classId): int
+    {
+        $stmt = $this->conn->prepare("SELECT COUNT(*) FROM enrollments WHERE class_id = :cid");
+        $stmt->execute([':cid' => $classId]);
+        return (int) $stmt->fetchColumn();
+    }
+
+    public function getSchedulesByClassId(int $classId): array
+    {
+        $stmt = $this->conn->prepare(
+            "SELECT id, class_id, day_of_week, start_time, end_time, room
+             FROM schedules
+             WHERE class_id = :cid
+             ORDER BY day_of_week ASC, start_time ASC"
+        );
+        $stmt->execute([':cid' => $classId]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function hasTeacherScheduleConflict(int $teacherId, array $daysOfWeek, string $startTime, string $endTime, ?int $exceptClassId = null): bool
+    {
+        if ($teacherId <= 0 || empty($daysOfWeek)) {
+            return false;
+        }
+
+        $placeholders = implode(',', array_fill(0, count($daysOfWeek), '?'));
+        $sql = "SELECT COUNT(*)
+                FROM schedules s
+                INNER JOIN classes cl ON s.class_id = cl.id
+                WHERE cl.teacher_id = ?
+                  AND s.day_of_week IN ({$placeholders})
+                  AND s.start_time < ?
+                  AND s.end_time > ?";
+
+        $params = array_merge([$teacherId], $daysOfWeek, [$endTime, $startTime]);
+
+        if ($exceptClassId !== null) {
+            $sql .= " AND cl.id != ?";
+            $params[] = $exceptClassId;
+        }
+
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute($params);
+        return (int) $stmt->fetchColumn() > 0;
     }
 
     public function isClassNameUsed(string $className, ?int $courseId = null, ?int $exceptId = null): bool
@@ -513,30 +579,99 @@ class AdminModel
 
     public function createClass(array $data): bool
     {
-        $stmt = $this->conn->prepare(
-            "INSERT INTO classes (class_name, course_id, teacher_id)
-             VALUES (:name, :course_id, :teacher_id)"
-        );
-        return $stmt->execute([
-            ':name'       => $data['class_name'],
-            ':course_id'  => $data['course_id'],
-            ':teacher_id' => $data['teacher_id'],
-        ]);
+        try {
+            $this->conn->beginTransaction();
+
+            $stmt = $this->conn->prepare(
+                "INSERT INTO classes (class_name, course_id, teacher_id, target_students)
+                 VALUES (:name, :course_id, :teacher_id, :target_students)"
+            );
+            $stmt->execute([
+                ':name'            => $data['class_name'],
+                ':course_id'       => $data['course_id'],
+                ':teacher_id'      => $data['teacher_id'],
+                ':target_students' => (int) ($data['target_students'] ?? 15),
+            ]);
+
+            $classId = (int) $this->conn->lastInsertId();
+            $this->replaceClassSchedules(
+                $classId,
+                $data['days_of_week'] ?? [],
+                (string) ($data['start_time'] ?? ''),
+                (string) ($data['end_time'] ?? ''),
+                (string) ($data['room'] ?? '')
+            );
+
+            $this->conn->commit();
+            return true;
+        } catch (Throwable $e) {
+            if ($this->conn->inTransaction()) {
+                $this->conn->rollBack();
+            }
+            return false;
+        }
     }
 
     public function updateClass(int $id, array $data): bool
     {
-        $stmt = $this->conn->prepare(
-            "UPDATE classes
-             SET class_name = :name, course_id = :course_id, teacher_id = :teacher_id
-             WHERE id = :id"
+        try {
+            $this->conn->beginTransaction();
+
+            $stmt = $this->conn->prepare(
+                "UPDATE classes
+                 SET class_name = :name, course_id = :course_id, teacher_id = :teacher_id, target_students = :target_students
+                 WHERE id = :id"
+            );
+            $stmt->execute([
+                ':name'            => $data['class_name'],
+                ':course_id'       => $data['course_id'],
+                ':teacher_id'      => $data['teacher_id'],
+                ':target_students' => (int) ($data['target_students'] ?? 15),
+                ':id'              => $id,
+            ]);
+
+            $this->replaceClassSchedules(
+                $id,
+                $data['days_of_week'] ?? [],
+                (string) ($data['start_time'] ?? ''),
+                (string) ($data['end_time'] ?? ''),
+                (string) ($data['room'] ?? '')
+            );
+
+            $this->conn->commit();
+            return true;
+        } catch (Throwable $e) {
+            if ($this->conn->inTransaction()) {
+                $this->conn->rollBack();
+            }
+            return false;
+        }
+    }
+
+    private function replaceClassSchedules(int $classId, array $daysOfWeek, string $startTime, string $endTime, string $room): void
+    {
+        $del = $this->conn->prepare("DELETE FROM schedules WHERE class_id = :cid");
+        $del->execute([':cid' => $classId]);
+
+        if (empty($daysOfWeek) || $startTime === '' || $endTime === '') {
+            return;
+        }
+
+        $ins = $this->conn->prepare(
+            "INSERT INTO schedules (class_id, day_of_week, start_time, end_time, room)
+             VALUES (:cid, :day, :start_t, :end_t, :room)"
         );
-        return $stmt->execute([
-            ':name'       => $data['class_name'],
-            ':course_id'  => $data['course_id'],
-            ':teacher_id' => $data['teacher_id'],
-            ':id'         => $id,
-        ]);
+
+        $roomVal = ($room !== '') ? $room : null;
+        foreach ($daysOfWeek as $day) {
+            $ins->execute([
+                ':cid'     => $classId,
+                ':day'     => (int) $day,
+                ':start_t' => $startTime,
+                ':end_t'   => $endTime,
+                ':room'    => $roomVal,
+            ]);
+        }
     }
 
     public function countClassDependencies(int $classId): array
