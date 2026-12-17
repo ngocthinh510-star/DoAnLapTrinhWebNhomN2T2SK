@@ -812,4 +812,310 @@ class AdminController extends BaseController
         $dt = DateTime::createFromFormat('Y-m-d', $date);
         return $dt !== false && $dt->format('Y-m-d') === $date;
     }
+
+    // ==================== 4. SAO LƯU & PHỤC HỒI (BACKUPS) ====================
+
+    public function backups(): void
+    {
+        // Tự động dọn dẹp các bản sao lưu đã hết hạn theo cấu hình
+        $settings = $this->getBackupSettings();
+        $deletedCount = $this->cleanupExpiredBackups((int) $settings['retention_days']);
+
+        $dir = $this->getBackupDir();
+        $keyword = trim((string) ($_GET['keyword'] ?? ''));
+        $filterDate = trim((string) ($_GET['date'] ?? ''));
+        $filterStatus = trim((string) ($_GET['status'] ?? ''));
+
+        $files = [];
+        foreach (glob($dir . '/*.sql') ?: [] as $path) {
+            $name = basename($path);
+            $createdAt = filemtime($path);
+            $ageDays = (int) floor((time() - $createdAt) / 86400);
+            $remainingDays = max(0, (int) $settings['retention_days'] - $ageDays);
+            $type = str_contains($name, '_auto_') ? 'Tự động' : 'Thủ công';
+            $status = 'Thành công';
+
+            // Áp dụng bộ lọc tìm kiếm / ngày / trạng thái
+            if ($keyword !== '' && stripos($name, $keyword) === false) {
+                continue;
+            }
+            if ($filterDate !== '' && date('Y-m-d', $createdAt) !== $filterDate) {
+                continue;
+            }
+            if ($filterStatus !== '' && $status !== $filterStatus) {
+                continue;
+            }
+
+            $files[] = [
+                'name'           => $name,
+                'size'           => filesize($path),
+                'created_at'     => $createdAt,
+                'type'           => $type,
+                'status'         => $status,
+                'remaining_days' => $remainingDays,
+            ];
+        }
+
+        usort($files, fn($a, $b) => $b['created_at'] <=> $a['created_at']);
+
+        if ($deletedCount > 0) {
+            $this->setFlash('info', "Hệ thống đã tự động xóa {$deletedCount} bản sao lưu quá hạn.");
+        }
+
+        $this->render('admin/backups/index', [
+            'files'      => $files,
+            'settings'   => $settings,
+            'filters'    => [
+                'keyword' => $keyword,
+                'date'    => $filterDate,
+                'status'  => $filterStatus,
+            ],
+            'csrf_token' => $_SESSION['csrf_token'] ?? '',
+        ]);
+    }
+
+    public function saveBackupSettings(): void
+    {
+        $this->requirePostWithCsrf();
+
+        $frequency     = (string) ($_POST['frequency'] ?? 'daily');
+        $time          = trim((string) ($_POST['backup_time'] ?? '02:00'));
+        $dataType      = (string) ($_POST['data_type'] ?? 'full');
+        $storagePath   = trim((string) ($_POST['storage_path'] ?? 'storage/backups'));
+        $retentionDays = filter_var($_POST['retention_days'] ?? 90, FILTER_VALIDATE_INT, [
+            'options' => ['min_range' => 1, 'max_range' => 365],
+        ]) ?: 90;
+
+        if (!in_array($frequency, ['daily', 'weekly'], true)) {
+            $frequency = 'daily';
+        }
+        if (!preg_match('/^\d{2}:\d{2}$/', $time)) {
+            $time = '02:00';
+        }
+
+        $settings = [
+            'frequency'      => $frequency,
+            'backup_time'    => $time,
+            'data_type'      => $dataType,
+            'storage_path'   => $storagePath !== '' ? $storagePath : 'storage/backups',
+            'retention_days' => $retentionDays,
+            'updated_at'     => date('Y-m-d H:i:s'),
+        ];
+
+        file_put_contents($this->getBackupSettingsFile(), json_encode($settings, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+        $this->setFlash('success', 'Lịch sao lưu tự động đã được thiết lập thành công.');
+        $this->redirect('admin', 'backups');
+    }
+
+    public function createBackup(): void
+    {
+        $this->requirePostWithCsrf();
+
+        try {
+            $settings = $this->getBackupSettings();
+            $this->cleanupExpiredBackups((int) $settings['retention_days']);
+
+            $sql = $this->model->exportDatabaseSql();
+            $filename = 'n2t2sk_backup_' . date('Ymd_His') . '.sql';
+            file_put_contents($this->getBackupDir() . '/' . $filename, $sql);
+            $this->setFlash('success', "Đã tạo bản sao lưu thành công: {$filename}");
+        } catch (Throwable $e) {
+            $this->setFlash('danger', 'Lỗi sao lưu: ' . $e->getMessage());
+        }
+
+        $this->redirect('admin', 'backups');
+    }
+
+    public function downloadBackup(): void
+    {
+        $file = basename((string) ($_GET['file'] ?? ''));
+        $path = $this->getBackupDir() . '/' . $file;
+
+        if ($file === '' || !str_ends_with($file, '.sql') || !is_file($path)) {
+            $this->setFlash('danger', 'File sao lưu không tồn tại.');
+            $this->redirect('admin', 'backups');
+        }
+
+        if (ob_get_length()) {
+            ob_end_clean();
+        }
+
+        header('Content-Type: application/sql; charset=utf-8');
+        header('Content-Disposition: attachment; filename="' . $file . '"');
+        header('Content-Length: ' . filesize($path));
+        readfile($path);
+        exit;
+    }
+
+    public function restoreBackup(): void
+    {
+        $this->requirePostWithCsrf();
+
+        $file = basename((string) ($_POST['file'] ?? ''));
+        $path = $this->getBackupDir() . '/' . $file;
+
+        if ($file === '' || !str_ends_with($file, '.sql') || !is_file($path)) {
+            $this->setFlash('danger', 'File sao lưu không tồn tại.');
+            $this->redirect('admin', 'backups');
+        }
+
+        try {
+            $sqlContent = file_get_contents($path);
+            $this->model->restoreDatabaseSql($sqlContent);
+            $this->setFlash('success', "Đã phục hồi CSDL từ bản: {$file}");
+        } catch (Throwable $e) {
+            $this->setFlash('danger', 'Lỗi phục hồi: ' . $e->getMessage());
+        }
+
+        $this->redirect('admin', 'backups');
+    }
+
+    private function getBackupDir(): string
+    {
+        $dir = dirname(__DIR__, 2) . '/storage/backups';
+        if (!is_dir($dir)) {
+            mkdir($dir, 0775, true);
+        }
+        return $dir;
+    }
+
+    private function getBackupSettingsFile(): string
+    {
+        return dirname(__DIR__, 2) . '/storage/backup_settings.json';
+    }
+
+    private function getBackupSettings(): array
+    {
+        $default = [
+            'frequency'      => 'daily',
+            'backup_time'    => '02:00',
+            'data_type'      => 'Toàn bộ CSDL',
+            'storage_path'   => 'storage/backups',
+            'retention_days' => 90,
+            'updated_at'     => null,
+        ];
+
+        $file = $this->getBackupSettingsFile();
+        if (!is_file($file)) {
+            return $default;
+        }
+
+        $data = json_decode((string) file_get_contents($file), true);
+        return is_array($data) ? array_merge($default, $data) : $default;
+    }
+
+    private function cleanupExpiredBackups(int $retentionDays): int
+    {
+        $deleted = 0;
+        $maxAgeSeconds = max(1, $retentionDays) * 86400;
+
+        foreach (glob($this->getBackupDir() . '/*.sql') ?: [] as $path) {
+            if ((time() - filemtime($path)) >= $maxAgeSeconds) {
+                if (@unlink($path)) {
+                    $deleted++;
+                }
+            }
+        }
+
+        return $deleted;
+         }
+         // ==================== 5. CẤU HÌNH HỆ THỐNG & MẪU THÔNG BÁO ====================
+
+    public function settings(): void
+    {
+        $settings = $this->model->getAllSettings();
+        $activeTab = trim((string) ($_GET['tab'] ?? 'notification'));
+        if (!in_array($activeTab, ['notification', 'website', 'general'], true)) {
+            $activeTab = 'notification';
+        }
+
+        $this->render('admin/settings/index', [
+            'settings'   => $settings,
+            'activeTab'  => $activeTab,
+            'csrf_token' => $_SESSION['csrf_token'] ?? '',
+        ]);
+    }
+
+    public function saveSettings(): void
+    {
+        $this->requirePostWithCsrf();
+
+        $group = (string) ($_POST['group'] ?? 'notification');
+        if (!in_array($group, ['notification', 'website', 'general'], true)) {
+            $group = 'notification';
+        }
+
+        $pairs = [];
+
+        if ($group === 'notification') {
+            $pairs = [
+                'notify_internal'   => isset($_POST['notify_internal']) ? '1' : '0',
+                'notify_bell'       => isset($_POST['notify_bell']) ? '1' : '0',
+                'tpl_account_title' => trim((string) ($_POST['tpl_account_title'] ?? '')),
+                'tpl_account_body'  => trim((string) ($_POST['tpl_account_body'] ?? '')),
+                'tpl_reset_title'   => trim((string) ($_POST['tpl_reset_title'] ?? '')),
+                'tpl_reset_body'    => trim((string) ($_POST['tpl_reset_body'] ?? '')),
+                'tpl_error_title'   => trim((string) ($_POST['tpl_error_title'] ?? '')),
+                'tpl_error_msg'     => trim((string) ($_POST['tpl_error_msg'] ?? '')),
+            ];
+        } elseif ($group === 'website') {
+            $pairs = [
+                'site_name'        => trim((string) ($_POST['site_name'] ?? '')),
+                'hotline'          => trim((string) ($_POST['hotline'] ?? '')),
+                'support_email'    => trim((string) ($_POST['support_email'] ?? '')),
+                'fanpage_url'      => trim((string) ($_POST['fanpage_url'] ?? '')),
+                'zalo_oa_url'      => trim((string) ($_POST['zalo_oa_url'] ?? '')),
+                'meta_title'       => trim((string) ($_POST['meta_title'] ?? '')),
+                'meta_description' => trim((string) ($_POST['meta_description'] ?? '')),
+                'meta_keywords'    => trim((string) ($_POST['meta_keywords'] ?? '')),
+            ];
+        } elseif ($group === 'general') {
+            $pairs = [
+                'date_format' => (string) ($_POST['date_format'] ?? 'd/m/Y'),
+                'timezone'    => (string) ($_POST['timezone'] ?? 'Asia/Ho_Chi_Minh'),
+                'language'    => (string) ($_POST['language'] ?? 'vi'),
+            ];
+        }
+
+        $this->model->saveSettingsBatch($pairs, $group);
+        $this->setFlash('success', 'Đã lưu cấu hình hệ thống thành công.');
+        header('Location: index.php?controller=admin&action=settings&tab=' . urlencode($group));
+        exit;
+    }
+
+   public function testNotification(): void
+    {
+        $this->requirePostWithCsrf();
+
+        $type = (string) ($_POST['test_type'] ?? 'account');
+        $settings = $this->model->getAllSettings();
+
+        $sampleData = [
+            '{HoTen}'           => 'Nguyễn Văn A',
+            '{TenDangNhap}'     => 'nguyenvana',
+            '{LinkReset}'       => 'http://localhost:8080/N2T2SK/public/index.php?controller=auth&action=reset',
+            '{ThoiGianHieuLuc}' => '15 phút',
+        ];
+
+        $title = match ($type) {
+            'reset' => $settings['tpl_reset_title'] ?? 'Yêu cầu đặt lại mật khẩu',
+            'error' => $settings['tpl_error_title'] ?? 'Thông báo bảo trì hệ thống',
+            default => $settings['tpl_account_title'] ?? 'Chào mừng {HoTen}',
+        };
+        $body = match ($type) {
+            'reset' => $settings['tpl_reset_body'] ?? 'Link: {LinkReset}',
+            'error' => $settings['tpl_error_msg'] ?? 'Hệ thống đang bảo trì.',
+            default => $settings['tpl_account_body'] ?? 'Tài khoản: {TenDangNhap}',
+        };
+
+        $renderedTitle = strtr($title, $sampleData);
+        $renderedBody  = strtr($body, $sampleData);
+
+        $this->setFlash(
+            'success',
+            "[Xem trước trên web] Tiêu đề: \"{$renderedTitle}\" — Nội dung: \"{$renderedBody}\""
+        );
+        header('Location: index.php?controller=admin&action=settings&tab=notification');
+        exit;
+    }
 }

@@ -77,6 +77,26 @@ class TeacherController extends BaseController
         $this->render('teacher/schedule', ['schedules' => $schedules, 'dayNames' => $dayNames]);
     }
 
+// GET index.php?controller=teacher&action=classes
+    public function classes(): void
+    {
+        $classes   = $this->model->getTeacherClasses($this->teacherId);
+        $schedules = $this->model->getScheduleByTeacher($this->teacherId);
+        $dayNames  = [2 => 'Thứ 2', 3 => 'Thứ 3', 4 => 'Thứ 4', 5 => 'Thứ 5', 6 => 'Thứ 6', 7 => 'Thứ 7', 8 => 'Chủ nhật'];
+
+        $schedulesByClass = [];
+        foreach ($schedules as $row) {
+            $cid = (int) $row['class_id'];
+            $schedulesByClass[$cid][] = $row;
+        }
+
+        $this->render('teacher/classes', [
+            'classes'          => $classes,
+            'schedulesByClass' => $schedulesByClass,
+            'dayNames'         => $dayNames,
+        ]);
+    }
+
     /** Bảng tạm cho lịch dạy (xóa cùng khối if ở trên khi có view thật). */
     private function scheduleFallback(array $schedules, array $dayNames): void
     {
@@ -100,8 +120,7 @@ class TeacherController extends BaseController
 
     // ============ KHỐI NHẬP ĐIỂM (Quỳnh Trân, QT-05, nhánh feat/teacher-score) ============
 
-    // GET index.php?controller=teacher&action=scores&id=1&exam_name=Giua+ky
-   
+// GET index.php?controller=teacher&action=scores&class_id=1&exam_name=Giua+ky
 public function scores(): void
 {
     if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
@@ -109,19 +128,29 @@ public function scores(): void
         exit('405 - Phương thức không được hỗ trợ.');
     }
 
+    // Lấy danh sách lớp của giáo viên.
     $classes = $this->model->getTeacherClasses($this->teacherId);
 
     $classId = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
-    $classId = ($classId === false || $classId === null) ? 0 : $classId;
+    if ($classId === false || $classId === null) {
+    $classId = filter_input(INPUT_GET, 'class_id', FILTER_VALIDATE_INT);
+}
+$classId = ($classId === false || $classId === null) ? 0 : $classId;
 
+    // Nếu chưa chọn lớp thì mặc định chọn lớp đầu tiên.
+    if ($classId <= 0 && !empty($classes)) {
+        $classId = (int) $classes[0]['id'];
+    }
+
+    // Nhận tên bài kiểm tra.
     $examName = trim((string) ($_GET['exam_name'] ?? ''));
 
-    // Kiểm tra giáo viên có được phân công lớp hay không.
+    // Kiểm tra quyền truy cập lớp.
     if ($classId > 0) {
         $this->verifyClassTeacher($classId);
     }
 
-    // Lấy danh sách học viên của lớp.
+    // Lấy danh sách học viên trong lớp.
     $students = ($classId > 0)
         ? $this->model->getStudentsForScoring($classId)
         : [];
@@ -136,74 +165,86 @@ public function scores(): void
         );
     }
 
-    // Gọi view nhập điểm.
+    // Gắn điểm cũ vào từng học viên.
+    foreach ($students as &$student) {
+        $studentId = (int) $student['student_id'];
+        $student['score'] = $oldScores[$studentId] ?? '';
+    }
+    unset($student);
+
+    // Gửi dữ liệu sang giao diện.
     $this->render('teacher/scores', [
         'classes' => $classes,
-        'classId' => $classId,
+        'selectedClassId' => $classId,
         'examName' => $examName,
         'students' => $students,
-        'oldScores' => $oldScores
+        'oldScores' => $oldScores,
+        'selectedClassId' => $classId,
     ]);
 }
 
 
-    // POST index.php?controller=teacher&action=saveScores
-    public function saveScores(): void
-    {
-        // Bắt buộc POST và kiểm tra CSRF.
-        $this->requirePostWithCsrf();
+// POST index.php?controller=teacher&action=saveScores
+public function saveScores(): void
+{
+    // Kiểm tra phương thức POST và CSRF.
+    $this->requirePostWithCsrf();
 
-        $classId = filter_var(
-            $_POST['class_id'] ?? null,
-            FILTER_VALIDATE_INT
-        );
+    // Nhận dữ liệu từ biểu mẫu.
+    $classId = filter_var(
+        $_POST['class_id'] ?? null,
+        FILTER_VALIDATE_INT
+    );
 
-        $examName = trim((string) ($_POST['exam_name'] ?? ''));
-        $scores = $_POST['scores'] ?? [];
+    $examName = trim((string) ($_POST['exam_name'] ?? ''));
+    $scores = $_POST['scores'] ?? [];
 
-        // Kiểm tra mã lớp.
-        if ($classId === false || $classId === null || $classId <= 0) {
-            http_response_code(400);
-            exit('Mã lớp không hợp lệ.');
-        }
-
-        // Chỉ giáo viên phụ trách lớp mới được lưu điểm.
-        $this->verifyClassTeacher($classId);
-
-        try {
-            if (!is_array($scores)) {
-                throw new InvalidArgumentException('Dữ liệu điểm không hợp lệ.');
-            }
-
-            // Gọi Model để kiểm tra và lưu điểm.
-            $this->model->saveBatchScores(
-                $classId,
-                $examName,
-                $scores
-            );
-
-            $this->setFlash('success', 'Lưu điểm thành công.');
-        } catch (InvalidArgumentException $exception) {
-            $this->setFlash('danger', $exception->getMessage());
-        } catch (Throwable $exception) {
-            $this->setFlash(
-                'danger',
-                'Có lỗi xảy ra khi lưu điểm. Vui lòng thử lại.'
-            );
-        }
-
-        // Chuyển về trang nhập điểm sau khi xử lý POST.
-        $this->redirect(
-            'teacher',
-            'scores',
-            [
-                'id' => $classId,
-                'exam_name' => $examName
-            ]
-        );
+    // Kiểm tra mã lớp.
+    if ($classId === false || $classId === null || $classId <= 0) {
+        http_response_code(400);
+        exit('Mã lớp không hợp lệ.');
     }
 
+    $classId = (int) $classId;
 
+    // Kiểm tra tên bài kiểm tra.
+    if ($examName === '') {
+        http_response_code(400);
+        exit('Vui lòng nhập tên bài kiểm tra.');
+    }
+
+    // Kiểm tra dữ liệu điểm.
+    if (!is_array($scores)) {
+        http_response_code(400);
+        exit('Dữ liệu điểm không hợp lệ.');
+    }
+
+    // Kiểm tra giáo viên có quyền nhập điểm cho lớp này không.
+    $this->verifyClassTeacher($classId);
+
+    try {
+        // Lưu điểm của các học viên.
+        $this->model->saveBatchScores(
+            $classId,
+            $examName,
+            $scores
+        );
+
+        $this->setFlash('success', 'Lưu điểm thành công.');
+
+    } catch (InvalidArgumentException $e) {
+        $this->setFlash('error', $e->getMessage());
+
+    } catch (Throwable $e) {
+        $this->setFlash('error', 'Có lỗi xảy ra khi lưu điểm.');
+    }
+
+    // Quay lại trang nhập điểm sau khi lưu.
+    $this->redirect('teacher', 'scores', [
+        'class_id' => $classId,
+        'exam_name' => $examName
+    ]);
+}
     // ============ KHỐI ĐIỂM DANH (Khuyên, KY-05, nhánh feat/teacher-attendance) ============
     // ============ KHỐI ĐIỂM DANH (Khuyên, KY-05, nhánh feat/teacher-attendance) ============
 

@@ -156,3 +156,16 @@ INSERT INTO attendances (student_id, class_id, attendance_date, status) VALUES
 INSERT INTO tuitions (student_id, title, amount, due_date, status) VALUES
 (1, 'Học phí tháng 12', 1500000, '2026-12-20', 'unpaid'),
 (1, 'Học phí tháng 11', 1500000, '2026-11-20', 'paid');
+
+CREATE TABLE IF NOT EXISTS notifications (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    sender_id INT NOT NULL,
+    receiver_id INT NOT NULL,
+    title VARCHAR(255) NOT NULL,
+    message TEXT NOT NULL,
+    type ENUM('urgent', 'system') NOT NULL DEFAULT 'urgent',
+    is_read TINYINT(1) DEFAULT 0,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (receiver_id) REFERENCES users(id) ON DELETE CASCADE
+);

@@ -10,6 +10,22 @@ class ParentModel
         $this->db = $db ?? (new Database())->getConnection();
     }
 
+    /** Thông tin cá nhân của phụ huynh theo parent_id. */
+    public function getProfileByParentId(int $parentId): ?array
+    {
+        $st = $this->db->prepare(
+            'SELECT p.id, p.user_id, p.phone, u.username, u.email, u.full_name, u.role, u.status, u.created_at
+             FROM parents p
+             JOIN users u ON u.id = p.user_id
+             WHERE p.id = ?
+             LIMIT 1'
+        );
+        $st->execute([$parentId]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+
+        return $row ?: null;
+    }
+
     /** Trả về ['id', 'full_name'] nếu học viên là con của phụ huynh này, ngược lại null. */
     public function getChildByIdAndParent(int $studentId, int $parentId): ?array
     {
@@ -49,6 +65,22 @@ class ParentModel
              JOIN classes c ON c.id = e.class_id
              WHERE e.student_id = ?
              ORDER BY c.class_name ASC'
+        );
+        $st->execute([$studentId]);
+
+        return $st->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /** Lịch học chi tiết theo các lớp học viên đang ghi danh. */
+    public function getScheduleByStudent(int $studentId): array
+    {
+        $st = $this->db->prepare(
+            'SELECT c.id AS class_id, c.class_name, sc.day_of_week, sc.start_time, sc.end_time, sc.room
+             FROM enrollments e
+             JOIN classes c ON c.id = e.class_id
+             LEFT JOIN schedules sc ON sc.class_id = c.id
+             WHERE e.student_id = ?
+             ORDER BY sc.day_of_week ASC, sc.start_time ASC, c.class_name ASC'
         );
         $st->execute([$studentId]);
 
@@ -123,22 +155,32 @@ class ParentModel
         return $st->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    public function getTuitionsByStudent(int $studentId, ?string $status = null): array
+    public function getTuitionsByStudent(int $studentId): array
     {
-        $sql = 'SELECT t.id, t.title, t.amount, t.due_date, t.status
+        $sql = 'SELECT t.id,
+                       t.title,
+                       GROUP_CONCAT(DISTINCT co.course_name ORDER BY co.course_name SEPARATOR ", ") AS course_names,
+                       MIN(co.start_date) AS start_date,
+                       MAX(co.end_date) AS end_date
                 FROM tuitions t
-                WHERE t.student_id = ?';
-        $params = [$studentId];
-
-        if ($status !== null) {
-            $sql .= ' AND t.status = ?';
-            $params[] = $status;
-        }
-        $sql .= ' ORDER BY t.due_date DESC, t.id DESC';
+                LEFT JOIN enrollments e ON e.student_id = t.student_id
+                LEFT JOIN classes c ON c.id = e.class_id
+                LEFT JOIN courses co ON co.id = c.course_id
+                WHERE t.student_id = ?
+                GROUP BY t.id, t.title
+                ORDER BY t.id DESC
+                LIMIT 1';
 
         $st = $this->db->prepare($sql);
-        $st->execute($params);
+        $st->execute([$studentId]);
+        $rows = $st->fetchAll(PDO::FETCH_ASSOC);
 
-        return $st->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as &$row) {
+            $row['amount'] = 4000000;
+            $row['paid_date'] = '25-11-2026';
+        }
+        unset($row);
+
+        return $rows;
     }
 }
