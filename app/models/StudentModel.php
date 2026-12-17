@@ -178,18 +178,21 @@ class StudentModel
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    // Lấy thông tin học phí của học viên.
+    // Lấy thông tin học phí trực tiếp từ database.
     public function getTuitionsByStudent(int $studentId): array
     {
         $sql = '
             SELECT
-                title,
+                id,
+                student_id,
+                course_name,
+                start_date,
+                end_date,
                 amount,
-                due_date,
-                status
+                paid_date
             FROM tuitions
             WHERE student_id = ?
-            ORDER BY due_date DESC, id DESC
+            ORDER BY start_date DESC, id DESC
         ';
 
         $stmt = $this->db->prepare($sql);
