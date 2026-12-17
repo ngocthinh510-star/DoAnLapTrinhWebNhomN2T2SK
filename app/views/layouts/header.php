@@ -38,6 +38,9 @@ $csrfField  = class_exists('CsrfMiddleware') && method_exists('CsrfMiddleware', 
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= htmlspecialchars($pageTitle, ENT_QUOTES, 'UTF-8') ?></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <?php if ($role === 'student'): ?>
+    <link rel="stylesheet" href="<?= htmlspecialchars($baseUrl . 'assets/css/student.css', ENT_QUOTES, 'UTF-8') ?>">
+    <?php endif; ?>
     <style>
         :root {
             --bg-app: #f4f7fb;
@@ -91,7 +94,7 @@ $csrfField  = class_exists('CsrfMiddleware') && method_exists('CsrfMiddleware', 
         }
     </style>
 </head>
-<body class="d-flex flex-column min-vh-100">
+<body class="d-flex flex-column min-vh-100 <?= $role === 'student' ? 'student-portal' : '' ?>">
 <header class="app-topbar sticky-top d-flex align-items-center px-3 px-lg-4">
     <div class="d-flex align-items-center gap-2">
         <?php if ($role !== ''): ?>
@@ -99,9 +102,21 @@ $csrfField  = class_exists('CsrfMiddleware') && method_exists('CsrfMiddleware', 
                 Menu
             </button>
         <?php endif; ?>
-        <a href="<?= htmlspecialchars($homeHref, ENT_QUOTES, 'UTF-8') ?>" class="text-decoration-none d-flex align-items-center gap-2">
-            <span class="fw-bold text-primary">THỦ KHOA</span>
-            <span class="text-secondary small d-none d-sm-inline">| Trung tâm tiếng Anh</span>
+        <a href="<?= htmlspecialchars($homeHref, ENT_QUOTES, 'UTF-8') ?>" class="text-decoration-none d-flex align-items-center gap-2 student-brand-link">
+            <?php if ($role === 'student'): ?>
+                <span class="student-brand-mark" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M3.5 5.8C6.6 4.7 9.5 5.2 12 7.1V20c-2.5-1.9-5.4-2.4-8.5-1.3V5.8Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+                        <path d="M20.5 5.8C17.4 4.7 14.5 5.2 12 7.1V20c2.5-1.9 5.4-2.4 8.5-1.3V5.8Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+                        <path d="M12 7.2V20" stroke="currentColor" stroke-width="1.5"/>
+                    </svg>
+                </span>
+                <span class="student-brand-name">THỦ KHOA</span>
+                <span class="text-secondary small d-none d-sm-inline student-brand-divider">| Trung tâm tiếng Anh</span>
+            <?php else: ?>
+                <span class="fw-bold text-primary">THỦ KHOA</span>
+                <span class="text-secondary small d-none d-sm-inline">| Trung tâm tiếng Anh</span>
+            <?php endif; ?>
         </a>
     </div>
 

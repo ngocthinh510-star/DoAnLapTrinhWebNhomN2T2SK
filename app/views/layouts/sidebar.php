@@ -46,13 +46,48 @@ if ($currentRole === 'admin') {
 ?>
 
 <aside class="app-sidebar d-none d-lg-block p-3">
-    <div class="text-uppercase small fw-semibold text-secondary px-2 mb-2">Điều hướng</div>
+    <?php if ($currentRole === 'student'): ?>
+        <div class="px-2 mb-4">
+            <div class="student-sidebar-brand d-flex align-items-center gap-2 mb-3">
+                <span class="student-brand-mark" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M3.5 5.8C6.6 4.7 9.5 5.2 12 7.1V20c-2.5-1.9-5.4-2.4-8.5-1.3V5.8Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+                        <path d="M20.5 5.8C17.4 4.7 14.5 5.2 12 7.1V20c2.5-1.9 5.4-2.4 8.5-1.3V5.8Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+                        <path d="M12 7.2V20" stroke="currentColor" stroke-width="1.5"/>
+                    </svg>
+                </span>
+                <div>
+                    <div class="fw-bold text-white">THỦ KHOA</div>
+                    <div class="student-brand-caption">STUDENT SPACE</div>
+                </div>
+            </div>
+            <div class="small" style="color:#d6e1d6">Xin chào,</div>
+            <div class="fw-semibold text-white"><?= htmlspecialchars((string)($_SESSION['full_name'] ?? 'Học viên'), ENT_QUOTES, 'UTF-8') ?></div>
+        </div>
+    <?php endif; ?>
+    <div class="text-uppercase small fw-semibold text-secondary px-2 mb-2"><?= $currentRole === 'student' ? 'Không gian học tập' : 'Điều hướng' ?></div>
     <nav class="nav flex-column gap-1">
         <?php foreach ($menuItems as $item): ?>
             <?php $href = $baseUrl . 'index.php?controller=' . urlencode($item['controller']) . '&action=' . urlencode($item['action']); ?>
             <a class="nav-link <?= $isActive($item['controller'], $item['action']) ?>"
                href="<?= htmlspecialchars($href, ENT_QUOTES, 'UTF-8') ?>">
-                <?= htmlspecialchars($item['label'], ENT_QUOTES, 'UTF-8') ?>
+                <?php if ($currentRole === 'student'): ?>
+                    <span class="student-nav-icon" aria-hidden="true">
+                        <?php
+                        $studentIcons = [
+                            'index' => '<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1V10Z"/>',
+                            'schedule' => '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18M8 14h3M8 17h3"/>',
+                            'scores' => '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+                            'attendance' => '<circle cx="9" cy="8" r="3"/><path d="M3 20v-1a6 6 0 0 1 12 0v1M16 11l2 2 4-4"/>',
+                            'tuitions' => '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>'
+                        ];
+                        ?>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                            <?= $studentIcons[$item['action']] ?? '<circle cx="12" cy="12" r="8"/>' ?>
+                        </svg>
+                    </span>
+                <?php endif; ?>
+                <span><?= htmlspecialchars($item['label'], ENT_QUOTES, 'UTF-8') ?></span>
             </a>
         <?php endforeach; ?>
     </nav>

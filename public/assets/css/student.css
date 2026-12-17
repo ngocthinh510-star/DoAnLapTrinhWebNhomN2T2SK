@@ -1,0 +1,288 @@
+/* THU KHOA Student Space — Sage Compact (scoped to Student only) */
+.student-portal {
+  --stu-forest: #1e3529;
+  --stu-forest-2: #2d4f3e;
+  --stu-sage: #78917e;
+  --stu-sage-soft: #e8eee7;
+  --stu-leaf: #c4d4bd;
+  --stu-cream: #f5f0e6;
+  --stu-paper: #fbf8f2;
+  --stu-ink: #29352d;
+  --stu-muted: #788278;
+  --stu-border: #e7e8df;
+  background: var(--stu-paper);
+  color: var(--stu-ink);
+  font-family: "Be Vietnam Pro", "Segoe UI", sans-serif;
+  font-size: 14px;
+}
+
+/* Compact global frame */
+.student-portal .app-topbar {
+  min-height: 62px;
+  padding-inline: 24px !important;
+  background: rgba(251,248,242,.97);
+  border-bottom: 1px solid var(--stu-border);
+}
+.student-portal .app-topbar a .fw-bold {
+  color: var(--stu-forest) !important;
+  letter-spacing: .045em;
+  font-size: 1rem;
+}
+.student-portal .app-topbar .text-secondary { color: var(--stu-muted) !important; }
+.student-portal .app-topbar .badge {
+  background: var(--stu-sage-soft) !important;
+  color: var(--stu-forest) !important;
+  border: 0 !important;
+  font-size: .7rem;
+}
+.student-portal .app-topbar .btn-outline-secondary {
+  border-color: #cbd4ca;
+  color: var(--stu-forest);
+  border-radius: 999px;
+  padding: .38rem .85rem;
+  font-size: .78rem;
+}
+.student-portal .app-sidebar {
+  flex: 0 0 228px;
+  width: 228px;
+  min-height: calc(100vh - 62px);
+  padding: 22px 14px !important;
+  background: var(--stu-forest);
+  border: 0;
+}
+.student-portal .app-sidebar > div:first-child { margin-bottom: 25px !important; }
+.student-portal .app-sidebar .text-secondary {
+  color: #b9c9bb !important;
+  letter-spacing: .11em;
+  font-size: .65rem !important;
+}
+.student-portal .app-sidebar .nav { gap: .22rem !important; }
+.student-portal .app-sidebar .nav-link {
+  padding: .68rem .78rem;
+  border-radius: 10px;
+  color: #e6eee6;
+  font-size: .86rem;
+  font-weight: 500;
+  transition: background .18s ease, color .18s ease;
+}
+.student-portal .app-sidebar .nav-link:hover { color: #fff; background: rgba(255,255,255,.09); }
+.student-portal .app-sidebar .nav-link.active {
+  color: var(--stu-forest);
+  background: #e8eee7;
+  font-weight: 700;
+  box-shadow: none;
+}
+.student-portal main {
+  min-width: 0;
+  padding: 26px 30px !important;
+  background: var(--stu-paper);
+}
+
+/* Typography and content rhythm */
+.student-portal .student-eyebrow {
+  color: var(--stu-sage);
+  font-size: .67rem;
+  font-weight: 800;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+.student-portal .student-title {
+  color: var(--stu-forest);
+  font-size: 1.65rem;
+  font-weight: 750;
+  letter-spacing: -.035em;
+}
+.student-portal .student-subtitle { color: var(--stu-muted); font-size: .88rem; }
+.student-portal .student-section-title { color: var(--stu-forest); font-weight: 750; font-size: 1.08rem; }
+.student-portal .card-clean {
+  background: #fff;
+  border: 1px solid var(--stu-border);
+  border-radius: 15px;
+  box-shadow: 0 4px 16px rgba(39,56,43,.035);
+}
+.student-portal .student-hero {
+  position: relative;
+  overflow: hidden;
+  min-height: 132px;
+  padding: 22px 26px;
+  border-radius: 16px;
+  color: #fff;
+  background: linear-gradient(105deg, #1e3529 0%, #2d4f3e 72%, #456650 100%);
+}
+.student-portal .student-hero:after {
+  content: "";
+  position: absolute;
+  width: 190px;
+  height: 190px;
+  right: -55px;
+  top: -105px;
+  border: 1px solid rgba(255,255,255,.14);
+  border-radius: 50%;
+  box-shadow: 0 0 0 24px rgba(255,255,255,.035), 0 0 0 48px rgba(255,255,255,.025);
+  pointer-events: none;
+}
+.student-portal .student-hero h2 { font-size: 1.35rem; }
+.student-portal .student-hero p { font-size: .86rem; }
+
+/* Compact KPI cards */
+.student-portal .student-stat {
+  height: 100%;
+  padding: 16px;
+  background: #fff;
+  border: 1px solid var(--stu-border);
+  border-radius: 14px;
+}
+.student-portal .student-stat-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: var(--stu-sage-soft);
+  color: var(--stu-forest);
+  font-size: 1rem;
+}
+.student-portal .student-stat-value {
+  color: var(--stu-forest);
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: -.035em;
+}
+.student-portal .student-stat-label { color: var(--stu-muted); font-size: .76rem; }
+
+/* Tables: information-dense but readable */
+.student-portal .table {
+  --bs-table-bg: transparent;
+  --bs-table-hover-bg: #f7f8f3;
+  color: var(--stu-ink);
+  font-size: .84rem;
+  margin-bottom: 0;
+}
+.student-portal .table thead th {
+  padding: .72rem .75rem;
+  color: #69776c;
+  background: #f0f4ed;
+  border-bottom: 1px solid #e2e9df;
+  font-size: .68rem;
+  font-weight: 800;
+  letter-spacing: .055em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.student-portal .table thead th:first-child { border-radius: 8px 0 0 8px; }
+.student-portal .table thead th:last-child { border-radius: 0 8px 8px 0; }
+.student-portal .table tbody td {
+  padding: .72rem .75rem;
+  border-color: #edf0e9;
+  vertical-align: middle;
+}
+.student-portal .table .badge { font-size: .72rem; font-weight: 700; }
+.student-portal .badge.text-bg-primary {
+  color: var(--stu-forest) !important;
+  background: var(--stu-sage-soft) !important;
+}
+.student-portal .form-control,
+.student-portal .form-select {
+  padding: .55rem .72rem;
+  border-color: #dfe5dc;
+  border-radius: 9px;
+  font-size: .84rem;
+}
+.student-portal .form-control:focus,
+.student-portal .form-select:focus {
+  border-color: var(--stu-sage);
+  box-shadow: 0 0 0 .18rem rgba(120,145,126,.15);
+}
+.student-portal .btn-primary {
+  --bs-btn-bg: var(--stu-forest-2);
+  --bs-btn-border-color: var(--stu-forest-2);
+  --bs-btn-hover-bg: var(--stu-forest);
+  --bs-btn-hover-border-color: var(--stu-forest);
+  border-radius: 9px;
+}
+.student-portal .empty-state {
+  padding: 1.5rem;
+  color: var(--stu-muted);
+  text-align: center;
+  background: #f8f8f3;
+  border: 1px dashed #d7dfd4;
+  border-radius: 12px;
+}
+.student-portal .app-footer {
+  color: var(--stu-muted);
+  background: #f3efe5;
+  border-color: var(--stu-border);
+}
+.student-portal .app-footer h6 { color: var(--stu-forest) !important; }
+
+/* Mobile navigation */
+.student-portal .offcanvas { color: #fff; background: var(--stu-forest); }
+.student-portal .offcanvas .nav-link { padding: .7rem .8rem; color: #e6eee6; border-radius: 9px; }
+.student-portal .offcanvas .nav-link.active { color: var(--stu-forest); background: #e8eee7; }
+.student-portal .offcanvas-title { color: #fff !important; }
+
+@media (max-width: 991.98px) {
+  .student-portal .app-sidebar { display: none; }
+  .student-portal main { padding: 20px 18px !important; }
+  .student-portal .student-hero { min-height: 118px; padding: 19px 20px; }
+}
+@media (max-width: 575.98px) {
+  .student-portal .app-topbar { min-height: 58px; padding-inline: 12px !important; }
+  .student-portal main { padding: 16px 12px !important; }
+  .student-portal .student-title { font-size: 1.4rem; }
+  .student-portal .student-hero { padding: 17px; }
+  .student-portal .student-hero h2 { font-size: 1.12rem; }
+  .student-portal .card-clean { border-radius: 12px; }
+}
+/* Additional compact components for Student Sage pages */
+.student-portal .student-meta-pill{display:inline-flex;align-items:center;gap:.4rem;padding:.48rem .8rem;border:1px solid #dfe7dc;border-radius:999px;background:#edf2eb;color:#365440;font-size:.75rem;font-weight:700;white-space:nowrap}
+.student-portal .student-status{display:inline-flex;align-items:center;padding:.34rem .62rem;border-radius:999px;background:#edf2eb;color:#365440;font-size:.72rem;font-weight:700;white-space:nowrap}
+.student-portal .student-status.is-success{background:#e7f2e8;color:#2e6841}
+.student-portal .student-status.is-warning{background:#f7f0dc;color:#80621e}
+.student-portal .student-status.is-danger{background:#f7e8e5;color:#9b493d}
+.student-portal .student-page-heading{min-height:72px}
+.student-portal .student-stat .student-stat-value{line-height:1.25}
+.student-portal .student-stat .student-stat-label{font-weight:600}
+
+
+/* Brand consistency: same open-book symbol on public site and Student Space */
+.student-portal .student-brand-link { color: var(--stu-forest); }
+.student-portal .student-brand-mark {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  color: var(--stu-forest);
+  background: #e8eee7;
+}
+.student-portal .student-brand-mark svg { width: 23px; height: 23px; display: block; }
+.student-portal .student-brand-name {
+  color: var(--stu-forest);
+  font-weight: 800;
+  font-size: .98rem;
+  letter-spacing: .035em;
+}
+.student-portal .student-brand-divider { color: var(--stu-muted) !important; }
+.student-portal .student-sidebar-brand { min-height: 42px; }
+.student-portal .student-sidebar-brand .student-brand-mark {
+  flex-basis: 40px; width: 40px; height: 40px;
+  background: var(--stu-cream); border-radius: 12px;
+}
+.student-portal .student-sidebar-brand .student-brand-mark svg { width: 25px; height: 25px; }
+.student-portal .student-brand-caption {
+  color: #b9c9bb; font-size: .66rem; letter-spacing: .09em; font-weight: 500;
+}
+.student-portal .app-sidebar .nav-link {
+  display: flex; align-items: center; gap: .72rem;
+}
+.student-portal .student-nav-icon {
+  display: inline-grid; place-items: center;
+  width: 19px; height: 19px; flex: 0 0 19px;
+  color: #c4d4bd;
+}
+.student-portal .student-nav-icon svg { width: 18px; height: 18px; display: block; }
+.student-portal .app-sidebar .nav-link.active .student-nav-icon { color: var(--stu-forest); }
+.student-portal .app-sidebar .nav-link:hover .student-nav-icon { color: #fff; }
+.student-portal .app-sidebar .nav-link.active:hover .student-nav-icon { color: var(--stu-forest); }

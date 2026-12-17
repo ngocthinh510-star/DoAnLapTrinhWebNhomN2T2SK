@@ -72,6 +72,7 @@ class StudentController extends BaseController
 
     public function attendance(): void
     {
-        echo '<p>Chức năng điểm danh đang được xây dựng.</p>';
+        $attendances = $this->model->getAttendanceByStudent($this->studentId);
+        $this->render('student/attendance', ['attendances' => $attendances]);
     }
 }

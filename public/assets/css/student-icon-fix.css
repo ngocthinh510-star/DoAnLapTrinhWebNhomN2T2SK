@@ -1,0 +1,18 @@
+.student-inline-icon {
+    display: inline-block;
+    width: 22px;
+    height: 22px;
+    flex: 0 0 22px;
+    vertical-align: middle;
+}
+.student-stat-icon .student-inline-icon {
+    width: 21px;
+    height: 21px;
+    flex-basis: 21px;
+}
+.empty-state > .student-inline-icon {
+    display: block;
+    margin: 0 auto 0.5rem;
+    width: 30px;
+    height: 30px;
+}

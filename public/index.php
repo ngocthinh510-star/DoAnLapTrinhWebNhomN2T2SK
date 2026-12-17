@@ -24,6 +24,7 @@ if (file_exists($baseDir . '/app/models/UserModel.php')) {
     require_once $baseDir . '/app/models/UserModel.php';
 }
 $allowedRoutes = [
+    'home'    => ['index'],
     'auth'    => ['login', 'logout'],
     'admin'   => [
         'index',
@@ -37,8 +38,8 @@ $allowedRoutes = [
     'parent'  => ['index', 'schedule', 'scores', 'attendance', 'tuitions'],
 ];
 
-$controllerName = $_GET['controller'] ?? 'auth';
-$actionName = $_GET['action'] ?? 'login';
+$controllerName = $_GET['controller'] ?? 'home';
+$actionName = $_GET['action'] ?? 'index';
 
 $controllerName = is_string($controllerName) ? strtolower(trim($controllerName)) : 'auth';
 $actionName = is_string($actionName) ? trim($actionName) : 'login';

@@ -77,4 +77,20 @@ class StudentModel
 
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
+
+    // Lấy lịch sử chuyên cần của học viên.
+    public function getAttendanceByStudent(int $studentId): array
+    {
+        $sql = '
+            SELECT a.attendance_date, a.status, a.note, c.class_name
+            FROM attendances a
+            INNER JOIN classes c ON a.class_id = c.id
+            WHERE a.student_id = ?
+            ORDER BY a.attendance_date DESC, a.id DESC
+        ';
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([$studentId]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
 }
