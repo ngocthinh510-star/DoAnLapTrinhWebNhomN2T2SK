@@ -18,6 +18,8 @@ if ($currentRole === 'admin') {
         ['label' => 'Quản lý tài khoản', 'controller' => 'admin', 'action' => 'users'],
         ['label' => 'Quản lý khóa học', 'controller' => 'admin', 'action' => 'courses'],
         ['label' => 'Quản lý lớp học', 'controller' => 'admin', 'action' => 'classes'],
+        ['label' => 'Sao lưu', 'controller' => 'admin', 'action' => 'backups'],
+        ['label' => 'Cấu hình hệ thống', 'controller' => 'admin', 'action' => 'settings'],
     ];
 } elseif ($currentRole === 'teacher') {
     $menuItems = [

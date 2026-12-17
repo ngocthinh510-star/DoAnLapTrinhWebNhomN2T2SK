@@ -606,4 +606,64 @@ class AdminModel
             return ['ok' => false, 'error' => 'Không thể xóa lớp học do đang có dữ liệu liên kết.'];
         }
     }
-}
+// ==================== 4. SAO LƯU (BACKUPS) ====================
+
+    public function exportDatabaseSql(): string
+    {
+        $sql = "-- N2T2SK Database Backup\n";
+        $sql .= "-- Generated at: " . date('Y-m-d H:i:s') . "\n\n";
+        $sql .= "SET FOREIGN_KEY_CHECKS=0;\n\n";
+
+        $tables = $this->conn->query("SHOW TABLES")->fetchAll(PDO::FETCH_COLUMN);
+
+        foreach ($tables as $table) {
+            $createRow = $this->conn->query("SHOW CREATE TABLE `{$table}`")->fetch(PDO::FETCH_NUM);
+            $sql .= "-- Table structure for `{$table}`\n";
+            $sql .= "DROP TABLE IF EXISTS `{$table}`;\n";
+            $sql .= $createRow[1] . ";\n\n";
+
+            $rows = $this->conn->query("SELECT * FROM `{$table}`")->fetchAll(PDO::FETCH_ASSOC);
+            if (!empty($rows)) {
+                $sql .= "-- Dumping data for `{$table}`\n";
+                foreach ($rows as $row) {
+                    $cols = array_map(fn($c) => "`{$c}`", array_keys($row));
+                    $vals = array_map(fn($v) => $v === null ? 'NULL' : $this->conn->quote((string) $v), array_values($row));
+                    $sql .= "INSERT INTO `{$table}` (" . implode(', ', $cols) . ") VALUES (" . implode(', ', $vals) . ");\n";
+                }
+                $sql .= "\n";
+            }
+        }
+
+        $sql .= "SET FOREIGN_KEY_CHECKS=1;\n";
+        return $sql;
+    }
+
+    // ==================== 5. CẤU HÌNH HỆ THỐNG (SYSTEM SETTINGS) ====================
+
+    public function getAllSettings(): array
+    {
+        $rows = $this->conn->query("SELECT setting_key, setting_value FROM system_settings")
+                           ->fetchAll(PDO::FETCH_KEY_PAIR);
+        return $rows ?: [];
+    }
+
+    public function saveSettingsBatch(array $pairs, string $group): void
+    {
+        $stmt = $this->conn->prepare("
+            INSERT INTO system_settings (setting_key, setting_value, setting_group)
+            VALUES (:k, :v, :g)
+            ON DUPLICATE KEY UPDATE
+                setting_value = VALUES(setting_value),
+                setting_group = VALUES(setting_group)
+        ");
+
+        foreach ($pairs as $key => $val) {
+            $stmt->execute([
+                ':k' => $key,
+                ':v' => $val,
+                ':g' => $group,
+            ]);
+        }
+    }
+ }
+
