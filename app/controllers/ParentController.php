@@ -88,18 +88,14 @@ class ParentController extends BaseController
         ]);
     }
 
-    // GET index.php?controller=parent&action=tuitions[&id={student_id}&status=paid|unpaid]
+    // GET index.php?controller=parent&action=tuitions[&id={student_id}]
     public function tuitions(): void
     {
         $student = $this->resolveStudent();
 
-        $statusParam = $_GET['status'] ?? null;
-        $status = in_array($statusParam, ['paid', 'unpaid'], true) ? $statusParam : null;
-
         $this->render('parent/tuitions', [
             'student'  => $student,
-            'status'   => $status,
-            'tuitions' => $this->model->getTuitionsByStudent((int) $student['id'], $status),
+            'tuitions' => $this->model->getTuitionsByStudent((int) $student['id']),
         ]);
     }
 
