@@ -159,6 +159,9 @@ class ParentModel
     {
         $sql = 'SELECT t.id,
                        t.title,
+                       t.amount,
+                       t.paid_date,
+                       t.due_date,
                        GROUP_CONCAT(DISTINCT co.course_name ORDER BY co.course_name SEPARATOR ", ") AS course_names,
                        MIN(co.start_date) AS start_date,
                        MAX(co.end_date) AS end_date
@@ -167,20 +170,13 @@ class ParentModel
                 LEFT JOIN classes c ON c.id = e.class_id
                 LEFT JOIN courses co ON co.id = c.course_id
                 WHERE t.student_id = ?
-                GROUP BY t.id, t.title
+                GROUP BY t.id, t.title, t.amount, t.paid_date, t.due_date
                 ORDER BY t.id DESC
                 LIMIT 1';
 
         $st = $this->db->prepare($sql);
         $st->execute([$studentId]);
-        $rows = $st->fetchAll(PDO::FETCH_ASSOC);
 
-        foreach ($rows as &$row) {
-            $row['amount'] = 4000000;
-            $row['paid_date'] = '25-11-2026';
-        }
-        unset($row);
-
-        return $rows;
+        return $st->fetchAll(PDO::FETCH_ASSOC);
     }
 }
