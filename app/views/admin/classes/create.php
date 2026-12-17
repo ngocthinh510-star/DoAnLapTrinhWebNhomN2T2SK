@@ -1,5 +1,10 @@
 <?php
+declare(strict_types=1);
+
 $e = fn($v) => htmlspecialchars((string)($v ?? ''), ENT_QUOTES, 'UTF-8');
+$baseUrl = defined('BASE_URL') ? rtrim((string)BASE_URL, '/') . '/' : '';
+$csrfField = $csrfField ?? (class_exists('CsrfMiddleware') ? CsrfMiddleware::field() : '');
+
 $old = $old ?? [];
 $errors = $errors ?? [];
 $courses = $courses ?? [];
@@ -8,13 +13,17 @@ $daysMap = $daysMap ?? [2 => 'Thứ 2', 3 => 'Thứ 3', 4 => 'Thứ 4', 5 => 'Th
 $selectedDays = array_map('intval', (array)($old['days_of_week'] ?? []));
 ?>
 
-<div class="d-flex justify-content-between align-items-center mb-3">
-  <h4 class="fw-bold m-0">Thêm lớp học</h4>
-  <a class="btn btn-outline-secondary btn-sm" href="index.php?controller=admin&amp;action=classes">Quay lại</a>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h4 class="fw-bold m-0">Thêm lớp học</h4>
+    <p class="text-secondary small mb-0">Tạo lớp học mới và phân công khóa học, giáo viên phụ trách, lịch học</p>
+  </div>
+  <a class="btn btn-outline-secondary btn-sm" href="<?= $e($baseUrl . 'index.php?controller=admin&action=classes') ?>">Quay lại</a>
 </div>
 
 <?php if (!empty($errors)): ?>
   <div class="alert alert-danger" role="alert">
+    <div class="fw-semibold mb-1">Vui lòng kiểm tra lại thông tin:</div>
     <ul class="mb-0">
       <?php foreach ($errors as $error): ?>
         <li><?= $e($error) ?></li>
@@ -23,8 +32,8 @@ $selectedDays = array_map('intval', (array)($old['days_of_week'] ?? []));
   </div>
 <?php endif; ?>
 
-<form class="card-clean p-3 p-md-4" method="post" action="index.php?controller=admin&amp;action=storeClass">
-  <?= $csrfField ?? '' ?>
+<form class="card-clean p-3 p-md-4" method="post" action="<?= $e($baseUrl . 'index.php?controller=admin&action=storeClass') ?>" data-validate="true">
+  <?= $csrfField ?>
 
   <div class="row g-3">
     <div class="col-md-12">
@@ -32,7 +41,8 @@ $selectedDays = array_map('intval', (array)($old['days_of_week'] ?? []));
         Tên lớp học <span class="text-danger">*</span>
       </label>
       <input id="class_name" class="form-control form-control-sm" name="class_name"
-             required maxlength="50" value="<?= $e($old['class_name'] ?? '') ?>">
+             required maxlength="50" placeholder="Ví dụ: Lớp A2 - Tối 2/4/6"
+             value="<?= $e($old['class_name'] ?? '') ?>" data-label="Tên lớp học">
     </div>
 
     <div class="col-md-6">
@@ -117,6 +127,6 @@ $selectedDays = array_map('intval', (array)($old['days_of_week'] ?? []));
 
   <div class="mt-4 d-flex gap-2">
     <button type="submit" class="btn btn-primary btn-sm">Thêm mới</button>
-    <a class="btn btn-outline-secondary btn-sm" href="index.php?controller=admin&amp;action=classes">Hủy</a>
+    <a class="btn btn-outline-secondary btn-sm" href="<?= $e($baseUrl . 'index.php?controller=admin&action=classes') ?>">Hủy</a>
   </div>
 </form>

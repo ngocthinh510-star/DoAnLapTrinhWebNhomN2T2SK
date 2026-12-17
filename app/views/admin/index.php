@@ -1,4 +1,5 @@
 <?php
+// --- PHẦN CỦA BẠN (HEAD) ---
 /** @var array $stats */
 
 $totalUsers = (int) ($stats['total_users'] ?? 0);
@@ -12,7 +13,7 @@ $totalClasses = (int) ($stats['total_classes'] ?? 0);
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Admin - Tổng quan</title>
     <style>
-        * {
+* {
             box-sizing: border-box;
         }
 
@@ -97,6 +98,13 @@ $totalClasses = (int) ($stats['total_classes'] ?? 0);
                 <div class="stat-label">Tổng lớp học</div>
                 <div class="stat-value"><?= $totalClasses ?></div>
             </div>
+        </div>
+
+<!-- --- PHẦN BỔ SUNG TỪ BẢN CỦA TRÂN (origin/feat/admin) --- -->
+        <div style="margin-top: 32px; padding-top: 24px; border-top: 1px solid #e2e8f0;">
+            <h3>Admin Dashboard (Test OK)</h3>
+            <p><a href="index.php?controller=admin&action=users">Vào Quản lý Tài khoản</a></p>
+            <pre><?php var_dump($stats ?? []); ?></pre>
         </div>
     </div>
 </body>

@@ -38,13 +38,14 @@ class AdminController extends BaseController
         ]);
     }
 
-    /** GET: Danh sách, tìm kiếm & lọc tài khoản */
+    // ==================== 1. QUẢN LÝ TÀI KHOẢN (USERS) ====================
+
     public function users(): void
     {
         $keyword = trim((string) ($_GET['keyword'] ?? ''));
         $role    = trim((string) ($_GET['role'] ?? ''));
         $status  = trim((string) ($_GET['status'] ?? ''));
-        $page    = max(1, (int) ($_GET['page'] ?? 1));
+        $page    = filter_var($_GET['page'] ?? 1, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 1;
         $limit   = 10;
 
         if (!array_key_exists($role, self::ROLES)) {
@@ -79,7 +80,6 @@ class AdminController extends BaseController
         ]);
     }
 
-    /** GET: Form tạo tài khoản */
     public function createUser(): void
     {
         $this->render('admin/users/create', [
@@ -90,7 +90,6 @@ class AdminController extends BaseController
         ]);
     }
 
-    /** POST: Xử lý tạo tài khoản */
     public function storeUser(): void
     {
         $this->requirePostWithCsrf();
@@ -108,7 +107,6 @@ class AdminController extends BaseController
         $confirm  = (string) ($_POST['confirm_password'] ?? '');
         $errors   = [];
 
-        // 1. Validate username
         if ($old['username'] === '') {
             $errors['username'] = 'Vui lòng nhập tên đăng nhập.';
         } elseif (!preg_match('/^[a-zA-Z0-9_]{3,50}$/', $old['username'])) {
@@ -117,35 +115,30 @@ class AdminController extends BaseController
             $errors['username'] = 'Tên đăng nhập đã tồn tại.';
         }
 
-        // 2. Validate full_name
         if ($old['full_name'] === '') {
             $errors['full_name'] = 'Vui lòng nhập họ và tên.';
-        } elseif (mb_strlen($old['full_name']) > 100) {
+        } elseif (mb_strlen($old['full_name'], 'UTF-8') > 100) {
             $errors['full_name'] = 'Họ và tên không được vượt quá 100 ký tự.';
         }
 
-        // 3. Validate role
         if (!array_key_exists($old['role'], self::ROLES)) {
             $errors['role'] = 'Vai trò không hợp lệ.';
         }
 
-        // 4. Validate email (không bắt buộc)
         if ($old['email'] !== '') {
-            if (!filter_var($old['email'], FILTER_VALIDATE_EMAIL) || mb_strlen($old['email']) > 100) {
+            if (!filter_var($old['email'], FILTER_VALIDATE_EMAIL) || mb_strlen($old['email'], 'UTF-8') > 100) {
                 $errors['email'] = 'Email không đúng định dạng.';
             } elseif ($this->model->isEmailUsed($old['email'])) {
                 $errors['email'] = 'Email đã được sử dụng.';
             }
         }
 
-        // 5. Validate password
         if (!preg_match('/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/', $password)) {
             $errors['password'] = 'Mật khẩu tối thiểu 8 ký tự, gồm chữ hoa, chữ thường, số và ký tự đặc biệt.';
         } elseif ($password !== $confirm) {
             $errors['confirm_password'] = 'Mật khẩu nhập lại không khớp.';
         }
 
-        // 6. Validate hồ sơ theo role
         if (in_array($old['role'], ['teacher', 'parent'], true)) {
             $phoneError = $this->validatePhone($old['phone'], false);
             if ($phoneError !== null) {
@@ -154,11 +147,18 @@ class AdminController extends BaseController
         }
 
         if ($old['role'] === 'student') {
-            if ($old['parent_id'] !== '' && !$this->model->parentExists((int) $old['parent_id'])) {
-                $errors['parent_id'] = 'Phụ huynh được chọn không tồn tại.';
+            if ($old['parent_id'] !== '') {
+                $pid = filter_var($old['parent_id'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+                if (!$pid || !$this->model->parentExists((int) $pid)) {
+                    $errors['parent_id'] = 'Phụ huynh được chọn không tồn tại.';
+                }
             }
-            if ($old['date_of_birth'] !== '' && !$this->isValidDate($old['date_of_birth'])) {
-                $errors['date_of_birth'] = 'Ngày sinh không hợp lệ.';
+            if ($old['date_of_birth'] !== '') {
+                if (!$this->isValidDate($old['date_of_birth'])) {
+                    $errors['date_of_birth'] = 'Ngày sinh không hợp lệ.';
+                } elseif ($old['date_of_birth'] > date('Y-m-d')) {
+                    $errors['date_of_birth'] = 'Ngày sinh không được lớn hơn ngày hiện tại.';
+                }
             }
         }
 
@@ -177,7 +177,7 @@ class AdminController extends BaseController
         $result = $this->model->createUserWithProfile($payload);
 
         if (!$result['ok']) {
-            $errors['username'] = $result['error'];
+            $this->setFlash('danger', $result['error']);
             $this->render('admin/users/create', [
                 'roles'   => self::ROLES,
                 'parents' => $this->model->getAllParents(),
@@ -187,15 +187,14 @@ class AdminController extends BaseController
             return;
         }
 
-        $this->setFlash('success', 'Tạo tài khoản thành công.');
+        $this->setFlash('success', 'Tạo tài khoản "' . $old['username'] . '" thành công.');
         $this->redirect('admin', 'users');
     }
 
-    /** GET: Form sửa tài khoản (&id= trên URL) */
     public function editUser(): void
     {
-        $id   = (int) ($_GET['id'] ?? 0);
-        $user = $this->model->getUserById($id);
+        $id   = $this->parsePositiveId($_GET['id'] ?? null);
+        $user = $id !== null ? $this->model->getUserById($id) : null;
 
         if ($user === null) {
             $this->setFlash('danger', 'Không tìm thấy tài khoản cần chỉnh sửa.');
@@ -211,13 +210,12 @@ class AdminController extends BaseController
         ]);
     }
 
-    /** POST: Xử lý cập nhật tài khoản (id từ $_POST['id'], không đổi role) */
     public function updateUser(): void
     {
         $this->requirePostWithCsrf();
 
-        $id   = (int) ($_POST['id'] ?? 0);
-        $user = $this->model->getUserById($id);
+        $id   = $this->parsePositiveId($_POST['id'] ?? null);
+        $user = $id !== null ? $this->model->getUserById($id) : null;
 
         if ($user === null) {
             $this->setFlash('danger', 'Tài khoản không tồn tại.');
@@ -239,12 +237,12 @@ class AdminController extends BaseController
 
         if ($old['full_name'] === '') {
             $errors['full_name'] = 'Vui lòng nhập họ và tên.';
-        } elseif (mb_strlen($old['full_name']) > 100) {
+        } elseif (mb_strlen($old['full_name'], 'UTF-8') > 100) {
             $errors['full_name'] = 'Họ và tên không được vượt quá 100 ký tự.';
         }
 
         if ($old['email'] !== '') {
-            if (!filter_var($old['email'], FILTER_VALIDATE_EMAIL) || mb_strlen($old['email']) > 100) {
+            if (!filter_var($old['email'], FILTER_VALIDATE_EMAIL) || mb_strlen($old['email'], 'UTF-8') > 100) {
                 $errors['email'] = 'Email không đúng định dạng.';
             } elseif ($this->model->isEmailUsed($old['email'], $id)) {
                 $errors['email'] = 'Email đã được sử dụng.';
@@ -259,15 +257,21 @@ class AdminController extends BaseController
         }
 
         if ($user['role'] === 'student') {
-            if ($old['parent_id'] !== '' && !$this->model->parentExists((int) $old['parent_id'])) {
-                $errors['parent_id'] = 'Phụ huynh không tồn tại.';
+            if ($old['parent_id'] !== '') {
+                $pid = filter_var($old['parent_id'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+                if (!$pid || !$this->model->parentExists((int) $pid)) {
+                    $errors['parent_id'] = 'Phụ huynh không tồn tại.';
+                }
             }
-            if ($old['date_of_birth'] !== '' && !$this->isValidDate($old['date_of_birth'])) {
-                $errors['date_of_birth'] = 'Ngày sinh không hợp lệ.';
+            if ($old['date_of_birth'] !== '') {
+                if (!$this->isValidDate($old['date_of_birth'])) {
+                    $errors['date_of_birth'] = 'Ngày sinh không hợp lệ.';
+                } elseif ($old['date_of_birth'] > date('Y-m-d')) {
+                    $errors['date_of_birth'] = 'Ngày sinh không được lớn hơn ngày hiện tại.';
+                }
             }
         }
 
-        // 1. Kiểm tra mật khẩu mới nếu Admin có nhập
         if ($newPassword !== '' || $confirmNewPass !== '') {
             if (!preg_match('/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/', $newPassword)) {
                 $errors['new_password'] = 'Mật khẩu tối thiểu 8 ký tự, gồm chữ hoa, chữ thường, số và ký tự đặc biệt.';
@@ -289,7 +293,7 @@ class AdminController extends BaseController
 
         $result = $this->model->updateUserWithProfile($id, $old);
         if (!$result['ok']) {
-            $errors['email'] = $result['error'];
+            $this->setFlash('danger', $result['error']);
             $this->render('admin/users/edit', [
                 'user'    => $user,
                 'profile' => $profile,
@@ -300,29 +304,27 @@ class AdminController extends BaseController
             return;
         }
 
-        // 2. Lưu mật khẩu mới vào DB nếu có nhập
         if ($newPassword !== '') {
             $this->model->resetPassword($id, password_hash($newPassword, PASSWORD_DEFAULT));
-            $this->setFlash('success', 'Cập nhật tài khoản và mật khẩu mới thành công.');
+            $this->setFlash('success', 'Cập nhật tài khoản "' . $user['username'] . '" và mật khẩu mới thành công.');
         } else {
-            $this->setFlash('success', 'Cập nhật tài khoản thành công.');
+            $this->setFlash('success', 'Cập nhật tài khoản "' . $user['username'] . '" thành công.');
         }
 
         $this->redirect('admin', 'users');
     }
 
-    /** POST: Khóa tài khoản (id từ $_POST['id']) */
     public function lockUser(): void
     {
         $this->requirePostWithCsrf();
 
-        $id          = (int) ($_POST['id'] ?? 0);
-        $user        = $this->model->getUserById($id);
+        $id          = $this->parsePositiveId($_POST['id'] ?? null);
+        $user        = $id !== null ? $this->model->getUserById($id) : null;
         $currentUser = $this->currentUser();
 
         if ($user === null || $user['status'] !== 'active') {
             $this->setFlash('danger', 'Tài khoản không hợp lệ hoặc đã bị khóa.');
-        } elseif ($currentUser !== null && $id === $currentUser['id']) {
+        } elseif ($currentUser !== null && $id === (int) $currentUser['id']) {
             $this->setFlash('danger', 'Bạn không thể tự khóa tài khoản đang đăng nhập.');
         } elseif ($user['role'] === 'admin' && $this->model->countActiveAdmins() <= 1) {
             $this->setFlash('danger', 'Không thể khóa tài khoản Admin hoạt động cuối cùng.');
@@ -334,13 +336,12 @@ class AdminController extends BaseController
         $this->redirect('admin', 'users');
     }
 
-    /** POST: Mở khóa tài khoản (id từ $_POST['id']) */
     public function unlockUser(): void
     {
         $this->requirePostWithCsrf();
 
-        $id   = (int) ($_POST['id'] ?? 0);
-        $user = $this->model->getUserById($id);
+        $id   = $this->parsePositiveId($_POST['id'] ?? null);
+        $user = $id !== null ? $this->model->getUserById($id) : null;
 
         if ($user === null || $user['status'] !== 'locked') {
             $this->setFlash('danger', 'Tài khoản không hợp lệ hoặc đang hoạt động.');
@@ -352,13 +353,12 @@ class AdminController extends BaseController
         $this->redirect('admin', 'users');
     }
 
-    /** POST: Cấp lại mật khẩu tạm ngẫu nhiên 1 lần (id từ $_POST['id']) */
     public function resetPassword(): void
     {
         $this->requirePostWithCsrf();
 
-        $id   = (int) ($_POST['id'] ?? 0);
-        $user = $this->model->getUserById($id);
+        $id   = $this->parsePositiveId($_POST['id'] ?? null);
+        $user = $id !== null ? $this->model->getUserById($id) : null;
 
         if ($user === null) {
             $this->setFlash('danger', 'Tài khoản không tồn tại.');
@@ -372,78 +372,6 @@ class AdminController extends BaseController
         }
 
         $this->redirect('admin', 'users');
-    }
-
-    // ==================== HELPER PRIVATE ====================
-
-    private function generateTempPassword(int $length = 10): string
-    {
-        $upper   = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-        $lower   = 'abcdefghijkmnpqrstuvwxyz';
-        $digit   = '23456789';
-        $special = '!@#$%';
-        $all     = $upper . $lower . $digit . $special;
-
-        $chars = [
-            $upper[random_int(0, strlen($upper) - 1)],
-            $lower[random_int(0, strlen($lower) - 1)],
-            $digit[random_int(0, strlen($digit) - 1)],
-            $special[random_int(0, strlen($special) - 1)],
-        ];
-        for ($i = 4; $i < $length; $i++) {
-            $chars[] = $all[random_int(0, strlen($all) - 1)];
-        }
-        for ($i = count($chars) - 1; $i > 0; $i--) {
-            $j = random_int(0, $i);
-            [$chars[$i], $chars[$j]] = [$chars[$j], $chars[$i]];
-        }
-        return implode('', $chars);
-    }
-
-    private function isValidDate(string $date): bool
-    {
-        $dt = DateTime::createFromFormat('Y-m-d', $date);
-        return $dt !== false && $dt->format('Y-m-d') === $date;
-    }
-
-    private function validatePhone(string $rawPhone, bool $required = false): ?string
-    {
-        $trimmed = trim($rawPhone);
-
-        if ($trimmed === '') {
-            return $required ? 'Vui lòng nhập số điện thoại (10 chữ số).' : null;
-        }
-
-        // 1. Chỉ cho phép ký tự số (0-9), không nhận chữ, khoảng trắng hay ký tự khác
-        if (!preg_match('/^\d+$/', $trimmed)) {
-            return 'Số điện thoại chỉ được chứa ký tự số, không được có ký tự khác.';
-        }
-
-        // 2. Bắt đầu bằng 0 và gồm đúng 10 chữ số
-        if (!preg_match('/^0\d{9}$/', $trimmed)) {
-            return 'Số điện thoại phải bắt đầu bằng 0 và gồm đúng 10 chữ số.';
-        }
-
-        // 3. Chặn đầu số 02 (thường là số cảnh báo/lừa đảo) và danh sách số chặn cụ thể
-        $blockedPrefixes = [
-            '02',
-        ];
-
-        $blockedNumbers = [
-            // '0900000000',
-        ];
-
-        foreach ($blockedPrefixes as $prefix) {
-            if ($prefix !== '' && str_starts_with($trimmed, $prefix)) {
-                return 'Số điện thoại không được bắt đầu bằng 02 (đầu số cảnh báo/lừa đảo).';
-            }
-        }
-
-        if (in_array($trimmed, $blockedNumbers, true)) {
-            return 'Số điện thoại nằm trong danh sách cảnh báo/lừa đảo.';
-        }
-
-        return null;
     }
 
     // ==================== 2. QUẢN LÝ KHÓA HỌC (COURSES) ====================
@@ -503,30 +431,29 @@ class AdminController extends BaseController
             return;
         }
 
-        if ($this->model->createCourse($input)) {
+        $result = $this->model->createCourse($input);
+        if (is_array($result) ? !empty($result['ok']) : (bool) $result) {
             $this->setFlash('success', 'Thêm khóa học "' . $input['course_name'] . '" thành công.');
-        } else {
-            $this->setFlash('error', 'Không thể thêm khóa học, vui lòng thử lại.');
+            $this->redirect('admin', 'courses');
         }
 
-        header('Location: index.php?controller=admin&action=courses');
-        exit;
+        $errMsg = is_array($result) ? ($result['error'] ?? 'Không thể thêm khóa học.') : 'Không thể thêm khóa học, vui lòng thử lại.';
+        $this->setFlash('danger', $errMsg);
+        $this->render('admin/courses/create', [
+            'old'       => $input,
+            'errors'    => $errors,
+            'csrfField' => CsrfMiddleware::field(),
+        ]);
     }
 
     public function editCourse(): void
     {
-        $id = filter_var($_GET['id'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-        if (!$id) {
-            $this->setFlash('error', 'ID khóa học không hợp lệ.');
-            header('Location: index.php?controller=admin&action=courses');
-            exit;
-        }
+        $id     = $this->parsePositiveId($_GET['id'] ?? null);
+        $course = $id !== null ? $this->model->getCourseById($id) : null;
 
-        $course = $this->model->getCourseById((int) $id);
-        if (!$course) {
-            $this->setFlash('error', 'Không tìm thấy khóa học.');
-            header('Location: index.php?controller=admin&action=courses');
-            exit;
+        if ($course === null) {
+            $this->setFlash('danger', 'Không tìm thấy khóa học cần chỉnh sửa.');
+            $this->redirect('admin', 'courses');
         }
 
         $this->render('admin/courses/edit', [
@@ -541,18 +468,12 @@ class AdminController extends BaseController
     {
         $this->requirePostWithCsrf();
 
-        $id = filter_var($_POST['id'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-        if (!$id) {
-            $this->setFlash('error', 'ID khóa học không hợp lệ.');
-            header('Location: index.php?controller=admin&action=courses');
-            exit;
-        }
+        $id     = $this->parsePositiveId($_POST['id'] ?? null);
+        $course = $id !== null ? $this->model->getCourseById($id) : null;
 
-        $course = $this->model->getCourseById((int) $id);
-        if (!$course) {
-            $this->setFlash('error', 'Không tìm thấy khóa học.');
-            header('Location: index.php?controller=admin&action=courses');
-            exit;
+        if ($course === null) {
+            $this->setFlash('danger', 'Không tìm thấy khóa học.');
+            $this->redirect('admin', 'courses');
         }
 
         $input = [
@@ -561,7 +482,7 @@ class AdminController extends BaseController
             'end_date'    => trim((string) ($_POST['end_date'] ?? '')),
         ];
 
-        $errors = $this->validateCourseInput($input, (int) $id);
+        $errors = $this->validateCourseInput($input, $id);
 
         if (!empty($errors)) {
             $this->render('admin/courses/edit', [
@@ -573,88 +494,48 @@ class AdminController extends BaseController
             return;
         }
 
-        if ($this->model->updateCourse((int) $id, $input)) {
-            $this->setFlash('success', 'Cập nhật khóa học thành công.');
-        } else {
-            $this->setFlash('error', 'Không thể cập nhật khóa học, vui lòng thử lại.');
+        $result = $this->model->updateCourse($id, $input);
+        if (is_array($result) ? !empty($result['ok']) : (bool) $result) {
+            $this->setFlash('success', 'Cập nhật khóa học "' . $input['course_name'] . '" thành công.');
+            $this->redirect('admin', 'courses');
         }
 
-        header('Location: index.php?controller=admin&action=courses');
-        exit;
+        $errMsg = is_array($result) ? ($result['error'] ?? 'Không thể cập nhật khóa học.') : 'Không thể cập nhật khóa học, vui lòng thử lại.';
+        $this->setFlash('danger', $errMsg);
+        $this->render('admin/courses/edit', [
+            'course'    => $course,
+            'old'       => $input,
+            'errors'    => $errors,
+            'csrfField' => CsrfMiddleware::field(),
+        ]);
     }
 
     public function deleteCourse(): void
     {
         $this->requirePostWithCsrf();
 
-        $id = filter_var($_POST['id'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-        if (!$id) {
-            $this->setFlash('error', 'ID khóa học không hợp lệ.');
-            header('Location: index.php?controller=admin&action=courses');
-            exit;
+        $id     = $this->parsePositiveId($_POST['id'] ?? null);
+        $course = $id !== null ? $this->model->getCourseById($id) : null;
+
+        if ($course === null) {
+            $this->setFlash('danger', 'Khóa học không tồn tại.');
+            $this->redirect('admin', 'courses');
         }
 
-        $course = $this->model->getCourseById((int) $id);
-        if (!$course) {
-            $this->setFlash('error', 'Khóa học không tồn tại.');
-            header('Location: index.php?controller=admin&action=courses');
-            exit;
+        if ($this->model->countClassesByCourse($id) > 0) {
+            $this->setFlash('danger', 'Không thể xóa khóa học "' . $course['course_name'] . '" vì đang có lớp học trực thuộc.');
+            $this->redirect('admin', 'courses');
         }
 
-        if ($this->model->countClassesByCourse((int) $id) > 0) {
-            $this->setFlash('error', 'Không thể xóa khóa học "' . $course['course_name'] . '" vì đang có lớp học trực thuộc.');
-            header('Location: index.php?controller=admin&action=courses');
-            exit;
-        }
-
-        if ($this->model->deleteCourse((int) $id)) {
+        $result = $this->model->deleteCourse($id);
+        if (is_array($result) ? !empty($result['ok']) : (bool) $result) {
             $this->setFlash('success', 'Đã xóa khóa học "' . $course['course_name'] . '".');
         } else {
-            $this->setFlash('error', 'Không thể xóa khóa học, vui lòng thử lại.');
+            $errMsg = is_array($result) ? ($result['error'] ?? 'Không thể xóa khóa học.') : 'Không thể xóa khóa học, vui lòng thử lại.';
+            $this->setFlash('danger', $errMsg);
         }
 
-        header('Location: index.php?controller=admin&action=courses');
-        exit;
-    }
-
-    private function validateCourseInput(array $input, ?int $exceptId = null): array
-    {
-        $errors = [];
-
-        if ($input['course_name'] === '') {
-            $errors[] = 'Tên khóa học không được để trống.';
-        } elseif (mb_strlen($input['course_name'], 'UTF-8') > 100) {
-            $errors[] = 'Tên khóa học tối đa 100 ký tự.';
-        } elseif ($this->model->isCourseNameUsed($input['course_name'], $exceptId)) {
-            $errors[] = 'Tên khóa học đã tồn tại.';
-        }
-
-        $startObj = null;
-        $endObj   = null;
-
-        if ($input['start_date'] !== '') {
-            $startObj = DateTime::createFromFormat('Y-m-d', $input['start_date']);
-            if (!$startObj || $startObj->format('Y-m-d') !== $input['start_date']) {
-                $errors[] = 'Ngày bắt đầu không đúng định dạng YYYY-MM-DD.';
-                $startObj = null;
-            }
-        }
-
-        if ($input['end_date'] !== '') {
-            $endObj = DateTime::createFromFormat('Y-m-d', $input['end_date']);
-            if (!$endObj || $endObj->format('Y-m-d') !== $input['end_date']) {
-                $errors[] = 'Ngày kết thúc không đúng định dạng YYYY-MM-DD.';
-                $endObj = null;
-            }
-        }
-
-        if (($input['start_date'] !== '' && $input['end_date'] === '') || ($input['start_date'] === '' && $input['end_date'] !== '')) {
-            $errors[] = 'Vui lòng nhập đầy đủ cả ngày bắt đầu và ngày kết thúc (hoặc để trống cả hai).';
-        } elseif ($startObj !== null && $endObj !== null && $endObj < $startObj) {
-            $errors[] = 'Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu.';
-        }
-
-        return $errors;
+        $this->redirect('admin', 'courses');
     }
 
     // ==================== 3. QUẢN LÝ LỚP HỌC (CLASSES) ====================
@@ -669,12 +550,17 @@ class AdminController extends BaseController
             $status = '';
         }
 
-        $page      = max(1, (int) ($_GET['page'] ?? 1));
-        $limit     = 10;
+        $page  = filter_var($_GET['page'] ?? 1, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 1;
+        $limit = 10;
 
         $result     = $this->model->searchClasses($keyword, $courseId, $teacherId, $status, $page, $limit);
         $total      = $result['total'];
         $totalPages = max(1, (int) ceil($total / $limit));
+
+        if ($page > $totalPages) {
+            $page   = $totalPages;
+            $result = $this->model->searchClasses($keyword, $courseId, $teacherId, $status, $page, $limit);
+        }
 
         $this->render('admin/classes/index', [
             'classes'    => $result['classes'],
@@ -727,27 +613,33 @@ class AdminController extends BaseController
         }
 
         if ($this->model->createClass($input)) {
-            $this->setFlash('success', 'Thêm lớp học và lịch học thành công.');
-        } else {
-            $this->setFlash('error', 'Không thể thêm lớp học, vui lòng thử lại.');
+            $this->setFlash('success', 'Thêm lớp học "' . $input['class_name'] . '" và lịch học thành công.');
+            $this->redirect('admin', 'classes');
         }
 
-        header('Location: index.php?controller=admin&action=classes');
-        exit;
+        $this->setFlash('danger', 'Không thể thêm lớp học, vui lòng thử lại.');
+        $this->render('admin/classes/create', [
+            'courses'    => $this->model->getAllCoursesForSelect(),
+            'teachers'   => $this->model->getAllTeachersForSelect(),
+            'daysMap'    => self::VALID_DAYS,
+            'old'        => $input,
+            'errors'     => $errors,
+            'csrf_token' => $_SESSION['csrf_token'] ?? '',
+            'csrfField'  => CsrfMiddleware::field(),
+        ]);
     }
 
     public function editClass(): void
     {
-        $id    = filter_var($_GET['id'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-        $class = $id ? $this->model->getClassById((int) $id) : null;
+        $id    = $this->parsePositiveId($_GET['id'] ?? null);
+        $class = $id !== null ? $this->model->getClassById($id) : null;
 
-        if (!$class) {
-            $this->setFlash('error', 'Lớp học không tồn tại.');
-            header('Location: index.php?controller=admin&action=classes');
-            exit;
+        if ($class === null) {
+            $this->setFlash('danger', 'Lớp học không tồn tại.');
+            $this->redirect('admin', 'classes');
         }
 
-        $schedules = $this->model->getSchedulesByClassId((int) $id);
+        $schedules = $this->model->getSchedulesByClassId($id);
         $oldData   = $class;
         $oldData['days_of_week'] = array_map(fn($s) => (int) $s['day_of_week'], $schedules);
         $oldData['start_time']   = !empty($schedules[0]['start_time']) ? substr((string) $schedules[0]['start_time'], 0, 5) : '';
@@ -770,17 +662,16 @@ class AdminController extends BaseController
     {
         $this->requirePostWithCsrf();
 
-        $id    = filter_var($_POST['id'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-        $class = $id ? $this->model->getClassById((int) $id) : null;
+        $id    = $this->parsePositiveId($_POST['id'] ?? null);
+        $class = $id !== null ? $this->model->getClassById($id) : null;
 
-        if (!$class) {
-            $this->setFlash('error', 'Lớp học không tồn tại.');
-            header('Location: index.php?controller=admin&action=classes');
-            exit;
+        if ($class === null) {
+            $this->setFlash('danger', 'Lớp học không tồn tại.');
+            $this->redirect('admin', 'classes');
         }
 
         $input  = $this->sanitizeClassInput($_POST);
-        $errors = $this->validateClassInput($input, (int) $id);
+        $errors = $this->validateClassInput($input, $id, (int) ($class['teacher_id'] ?? 0));
 
         if (!empty($errors)) {
             $this->render('admin/classes/edit', [
@@ -796,49 +687,360 @@ class AdminController extends BaseController
             return;
         }
 
-        if ($this->model->updateClass((int) $id, $input)) {
-            $this->setFlash('success', 'Cập nhật lớp học và lịch học thành công.');
-        } else {
-            $this->setFlash('error', 'Không thể cập nhật lớp học, vui lòng thử lại.');
+        if ($this->model->updateClass($id, $input)) {
+            $this->setFlash('success', 'Cập nhật lớp học "' . $input['class_name'] . '" và lịch học thành công.');
+            $this->redirect('admin', 'classes');
         }
 
-        header('Location: index.php?controller=admin&action=classes');
-        exit;
+        $this->setFlash('danger', 'Không thể cập nhật lớp học, vui lòng thử lại.');
+        $this->render('admin/classes/edit', [
+            'class'      => $class,
+            'courses'    => $this->model->getAllCoursesForSelect(),
+            'teachers'   => $this->model->getAllTeachersForSelect(),
+            'daysMap'    => self::VALID_DAYS,
+            'old'        => $input,
+            'errors'     => $errors,
+            'csrf_token' => $_SESSION['csrf_token'] ?? '',
+            'csrfField'  => CsrfMiddleware::field(),
+        ]);
     }
 
     public function deleteClass(): void
     {
         $this->requirePostWithCsrf();
 
-        $id = filter_var($_POST['id'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-        if (!$id) {
-            $this->setFlash('error', 'ID lớp học không hợp lệ.');
-            header('Location: index.php?controller=admin&action=classes');
-            exit;
+        $id    = $this->parsePositiveId($_POST['id'] ?? null);
+        $class = $id !== null ? $this->model->getClassById($id) : null;
+
+        if ($class === null) {
+            $this->setFlash('danger', 'Lớp học không tồn tại.');
+            $this->redirect('admin', 'classes');
         }
 
-        $class = $this->model->getClassById((int) $id);
-        if (!$class) {
-            $this->setFlash('error', 'Lớp học không tồn tại.');
-            header('Location: index.php?controller=admin&action=classes');
-            exit;
+        $deps = $this->model->countClassDependencies($id);
+        if (($deps['enrollments'] ?? 0) > 0) {
+            $this->setFlash('danger', 'Không thể xóa lớp học đang có học viên đăng ký.');
+            $this->redirect('admin', 'classes');
         }
 
-        $deps = $this->model->countClassDependencies((int) $id);
-        if ($deps['enrollments'] > 0) {
-            $this->setFlash('error', 'Không thể xóa lớp học đang có học viên đăng ký.');
-            header('Location: index.php?controller=admin&action=classes');
-            exit;
-        }
-
-        if ($this->model->deleteClass((int) $id)) {
-            $this->setFlash('success', 'Xóa lớp học thành công.');
+        if ($this->model->deleteClass($id)) {
+            $this->setFlash('success', 'Đã xóa lớp học "' . $class['class_name'] . '".');
         } else {
-            $this->setFlash('error', 'Không thể xóa lớp học, vui lòng thử lại.');
+            $this->setFlash('danger', 'Không thể xóa lớp học, vui lòng thử lại.');
         }
 
-        header('Location: index.php?controller=admin&action=classes');
+        $this->redirect('admin', 'classes');
+    }
+
+    // ==================== 4. SAO LƯU & PHỤC HỒI (BACKUPS) ====================
+
+    public function backups(): void
+    {
+        $settings     = $this->getBackupSettings();
+        $deletedCount = $this->cleanupExpiredBackups((int) $settings['retention_days']);
+
+        $dir          = $this->getBackupDir();
+        $keyword      = trim((string) ($_GET['keyword'] ?? ''));
+        $filterDate   = trim((string) ($_GET['date'] ?? ''));
+        $filterStatus = trim((string) ($_GET['status'] ?? ''));
+
+        $files = [];
+        foreach (glob($dir . '/*.sql') ?: [] as $path) {
+            $name          = basename($path);
+            $createdAt     = filemtime($path);
+            $ageDays       = (int) floor((time() - $createdAt) / 86400);
+            $remainingDays = max(0, (int) $settings['retention_days'] - $ageDays);
+            $type          = str_contains($name, '_auto_') ? 'Tự động' : 'Thủ công';
+            $status        = 'Thành công';
+
+            if ($keyword !== '' && stripos($name, $keyword) === false) {
+                continue;
+            }
+            if ($filterDate !== '' && date('Y-m-d', $createdAt) !== $filterDate) {
+                continue;
+            }
+            if ($filterStatus !== '' && $status !== $filterStatus) {
+                continue;
+            }
+
+            $files[] = [
+                'name'           => $name,
+                'size'           => filesize($path),
+                'created_at'     => $createdAt,
+                'type'           => $type,
+                'status'         => $status,
+                'remaining_days' => $remainingDays,
+            ];
+        }
+
+        usort($files, fn($a, $b) => $b['created_at'] <=> $a['created_at']);
+
+        if ($deletedCount > 0) {
+            $this->setFlash('info', "Hệ thống đã tự động xóa {$deletedCount} bản sao lưu quá hạn.");
+        }
+
+        $this->render('admin/backups/index', [
+            'files'      => $files,
+            'settings'   => $settings,
+            'filters'    => [
+                'keyword' => $keyword,
+                'date'    => $filterDate,
+                'status'  => $filterStatus,
+            ],
+            'csrf_token' => $_SESSION['csrf_token'] ?? '',
+        ]);
+    }
+
+    public function saveBackupSettings(): void
+    {
+        $this->requirePostWithCsrf();
+
+        $frequency     = (string) ($_POST['frequency'] ?? 'daily');
+        $time          = trim((string) ($_POST['backup_time'] ?? '02:00'));
+        $dataType      = (string) ($_POST['data_type'] ?? 'full');
+        $storagePath   = trim((string) ($_POST['storage_path'] ?? 'storage/backups'));
+        $retentionDays = filter_var($_POST['retention_days'] ?? 90, FILTER_VALIDATE_INT, [
+            'options' => ['min_range' => 1, 'max_range' => 365],
+        ]) ?: 90;
+
+        if (!in_array($frequency, ['daily', 'weekly'], true)) {
+            $frequency = 'daily';
+        }
+        if (!preg_match('/^\d{2}:\d{2}$/', $time)) {
+            $time = '02:00';
+        }
+
+        $settings = [
+            'frequency'      => $frequency,
+            'backup_time'    => $time,
+            'data_type'      => $dataType,
+            'storage_path'   => $storagePath !== '' ? $storagePath : 'storage/backups',
+            'retention_days' => $retentionDays,
+            'updated_at'     => date('Y-m-d H:i:s'),
+        ];
+
+        file_put_contents($this->getBackupSettingsFile(), json_encode($settings, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+        $this->setFlash('success', 'Lịch sao lưu tự động đã được thiết lập thành công.');
+        $this->redirect('admin', 'backups');
+    }
+
+    public function createBackup(): void
+    {
+        $this->requirePostWithCsrf();
+
+        try {
+            $settings = $this->getBackupSettings();
+            $this->cleanupExpiredBackups((int) $settings['retention_days']);
+
+            $sql      = $this->model->exportDatabaseSql();
+            $filename = 'n2t2sk_backup_' . date('Ymd_His') . '.sql';
+            file_put_contents($this->getBackupDir() . '/' . $filename, $sql);
+            $this->setFlash('success', "Đã tạo bản sao lưu thành công: {$filename}");
+        } catch (Throwable $e) {
+            $this->setFlash('danger', 'Lỗi sao lưu: ' . $e->getMessage());
+        }
+
+        $this->redirect('admin', 'backups');
+    }
+
+    public function downloadBackup(): void
+    {
+        $file = basename((string) ($_GET['file'] ?? ''));
+        $path = $this->getBackupDir() . '/' . $file;
+
+        if ($file === '' || !str_ends_with($file, '.sql') || !is_file($path)) {
+            $this->setFlash('danger', 'File sao lưu không tồn tại.');
+            $this->redirect('admin', 'backups');
+        }
+
+        if (ob_get_length()) {
+            ob_end_clean();
+        }
+
+        header('Content-Type: application/sql; charset=utf-8');
+        header('Content-Disposition: attachment; filename="' . $file . '"');
+        header('Content-Length: ' . filesize($path));
+        readfile($path);
         exit;
+    }
+
+    public function restoreBackup(): void
+    {
+        $this->requirePostWithCsrf();
+
+        $file = basename((string) ($_POST['file'] ?? ''));
+        $path = $this->getBackupDir() . '/' . $file;
+
+        if ($file === '' || !str_ends_with($file, '.sql') || !is_file($path)) {
+            $this->setFlash('danger', 'File sao lưu không tồn tại.');
+            $this->redirect('admin', 'backups');
+        }
+
+        try {
+            $sqlContent = file_get_contents($path);
+            $this->model->restoreDatabaseSql($sqlContent);
+            $this->setFlash('success', "Đã phục hồi CSDL từ bản: {$file}");
+        } catch (Throwable $e) {
+            $this->setFlash('danger', 'Lỗi phục hồi: ' . $e->getMessage());
+        }
+
+        $this->redirect('admin', 'backups');
+    }
+
+    // ==================== 5. CẤU HÌNH HỆ THỐNG & MẪU THÔNG BÁO ====================
+
+    public function settings(): void
+    {
+        $settings  = $this->model->getAllSettings();
+        $activeTab = trim((string) ($_GET['tab'] ?? 'notification'));
+        if (!in_array($activeTab, ['notification', 'website', 'general'], true)) {
+            $activeTab = 'notification';
+        }
+
+        $this->render('admin/settings/index', [
+            'settings'   => $settings,
+            'activeTab'  => $activeTab,
+            'csrf_token' => $_SESSION['csrf_token'] ?? '',
+        ]);
+    }
+
+    public function saveSettings(): void
+    {
+        $this->requirePostWithCsrf();
+
+        $group = (string) ($_POST['group'] ?? 'notification');
+        if (!in_array($group, ['notification', 'website', 'general'], true)) {
+            $group = 'notification';
+        }
+
+        $pairs = [];
+
+        if ($group === 'notification') {
+            $pairs = [
+                'notify_internal'   => isset($_POST['notify_internal']) ? '1' : '0',
+                'notify_bell'       => isset($_POST['notify_bell']) ? '1' : '0',
+                'tpl_account_title' => trim((string) ($_POST['tpl_account_title'] ?? '')),
+                'tpl_account_body'  => trim((string) ($_POST['tpl_account_body'] ?? '')),
+                'tpl_reset_title'   => trim((string) ($_POST['tpl_reset_title'] ?? '')),
+                'tpl_reset_body'    => trim((string) ($_POST['tpl_reset_body'] ?? '')),
+                'tpl_error_title'   => trim((string) ($_POST['tpl_error_title'] ?? '')),
+                'tpl_error_msg'     => trim((string) ($_POST['tpl_error_msg'] ?? '')),
+            ];
+        } elseif ($group === 'website') {
+            $pairs = [
+                'site_name'        => trim((string) ($_POST['site_name'] ?? '')),
+                'hotline'          => trim((string) ($_POST['hotline'] ?? '')),
+                'support_email'    => trim((string) ($_POST['support_email'] ?? '')),
+                'fanpage_url'      => trim((string) ($_POST['fanpage_url'] ?? '')),
+                'zalo_oa_url'      => trim((string) ($_POST['zalo_oa_url'] ?? '')),
+                'meta_title'       => trim((string) ($_POST['meta_title'] ?? '')),
+                'meta_description' => trim((string) ($_POST['meta_description'] ?? '')),
+                'meta_keywords'    => trim((string) ($_POST['meta_keywords'] ?? '')),
+            ];
+        } elseif ($group === 'general') {
+            $pairs = [
+                'date_format' => (string) ($_POST['date_format'] ?? 'd/m/Y'),
+                'timezone'    => (string) ($_POST['timezone'] ?? 'Asia/Ho_Chi_Minh'),
+                'language'    => (string) ($_POST['language'] ?? 'vi'),
+            ];
+        }
+
+        $this->model->saveSettingsBatch($pairs, $group);
+        $this->setFlash('success', 'Đã lưu cấu hình hệ thống thành công.');
+        header('Location: index.php?controller=admin&action=settings&tab=' . urlencode($group));
+        exit;
+    }
+
+    public function testNotification(): void
+    {
+        $this->requirePostWithCsrf();
+
+        $type     = (string) ($_POST['test_type'] ?? 'account');
+        $settings = $this->model->getAllSettings();
+
+        $sampleData = [
+            '{HoTen}'           => 'Nguyễn Văn A',
+            '{TenDangNhap}'     => 'nguyenvana',
+            '{LinkReset}'       => 'http://localhost:8080/N2T2SK/public/index.php?controller=auth&action=reset',
+            '{ThoiGianHieuLuc}' => '15 phút',
+        ];
+
+        $title = match ($type) {
+            'reset' => $settings['tpl_reset_title'] ?? 'Yêu cầu đặt lại mật khẩu',
+            'error' => $settings['tpl_error_title'] ?? 'Thông báo bảo trì hệ thống',
+            default => $settings['tpl_account_title'] ?? 'Chào mừng {HoTen}',
+        };
+        $body = match ($type) {
+            'reset' => $settings['tpl_reset_body'] ?? 'Link: {LinkReset}',
+            'error' => $settings['tpl_error_msg'] ?? 'Hệ thống đang bảo trì.',
+            default => $settings['tpl_account_body'] ?? 'Tài khoản: {TenDangNhap}',
+        };
+
+        $renderedTitle = strtr($title, $sampleData);
+        $renderedBody  = strtr($body, $sampleData);
+
+        $this->setFlash(
+            'success',
+            "[Xem trước trên web] Tiêu đề: \"{$renderedTitle}\" — Nội dung: \"{$renderedBody}\""
+        );
+        header('Location: index.php?controller=admin&action=settings&tab=notification');
+        exit;
+    }
+
+    // ==================== HELPER PRIVATE ====================
+
+    private function parsePositiveId(mixed $raw): ?int
+    {
+        if (is_int($raw)) {
+            return $raw > 0 ? $raw : null;
+        }
+        if (is_string($raw) && ctype_digit($raw)) {
+            $val = (int) $raw;
+            return $val > 0 ? $val : null;
+        }
+        return null;
+    }
+
+    private function validateCourseInput(array $input, ?int $exceptId = null): array
+    {
+        $errors = [];
+
+        if ($input['course_name'] === '') {
+            $errors['course_name'] = 'Tên khóa học không được để trống.';
+        } elseif (mb_strlen($input['course_name'], 'UTF-8') > 100) {
+            $errors['course_name'] = 'Tên khóa học tối đa 100 ký tự.';
+        } elseif ($this->model->isCourseNameUsed($input['course_name'], $exceptId)) {
+            $errors['course_name'] = 'Tên khóa học đã tồn tại.';
+        }
+
+        $startValid = false;
+        $endValid   = false;
+
+        if ($input['start_date'] !== '') {
+            if (!$this->isValidDate($input['start_date'])) {
+                $errors['start_date'] = 'Ngày bắt đầu không đúng định dạng YYYY-MM-DD.';
+            } else {
+                $startValid = true;
+            }
+        }
+
+        if ($input['end_date'] !== '') {
+            if (!$this->isValidDate($input['end_date'])) {
+                $errors['end_date'] = 'Ngày kết thúc không đúng định dạng YYYY-MM-DD.';
+            } else {
+                $endValid = true;
+            }
+        }
+
+        if ($input['start_date'] !== '' && $input['end_date'] === '') {
+            $errors['end_date'] = 'Vui lòng nhập ngày kết thúc khi đã chọn ngày bắt đầu.';
+        } elseif ($input['start_date'] === '' && $input['end_date'] !== '') {
+            $errors['start_date'] = 'Vui lòng nhập ngày bắt đầu khi đã chọn ngày kết thúc.';
+        } elseif ($startValid && $endValid && $input['end_date'] < $input['start_date']) {
+            $errors['end_date'] = 'Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu.';
+        }
+
+        return $errors;
     }
 
     private function sanitizeClassInput(array $post): array
@@ -883,86 +1085,207 @@ class AdminController extends BaseController
         return null;
     }
 
-    private function validateClassInput(array $input, ?int $exceptId): array
+    private function validateClassInput(array $input, ?int $exceptId, int $currentTeacherId = 0): array
     {
         $errors = [];
 
         if ($input['class_name'] === '') {
-            $errors[] = 'Tên lớp học không được để trống.';
+            $errors['class_name'] = 'Tên lớp học không được để trống.';
         } elseif (mb_strlen($input['class_name'], 'UTF-8') > 50) {
-            $errors[] = 'Tên lớp học tối đa 50 ký tự.';
+            $errors['class_name'] = 'Tên lớp học tối đa 50 ký tự.';
         } elseif ($this->model->isClassNameUsed($input['class_name'], $input['course_id'], $exceptId)) {
-            $errors[] = 'Tên lớp học đã tồn tại trong khóa học này.';
+            $errors['class_name'] = 'Tên lớp học đã tồn tại trong khóa học này.';
         }
 
         $targetStudents = (int) ($input['target_students'] ?? 0);
         if ($targetStudents < 0) {
-            $errors[] = 'Sĩ số cố định không được là số âm.';
+            $errors['target_students'] = 'Sĩ số cố định không được là số âm.';
         } elseif ($targetStudents === 0) {
-            $errors[] = 'Sĩ số cố định phải lớn hơn 0 (từ 1 đến 60 học viên).';
+            $errors['target_students'] = 'Sĩ số cố định phải lớn hơn 0 (từ 1 đến 60 học viên).';
         } elseif ($targetStudents > 60) {
-            $errors[] = 'Sĩ số cố định tối đa là 60 học viên.';
+            $errors['target_students'] = 'Sĩ số cố định tối đa là 60 học viên.';
         } elseif ($exceptId !== null) {
             $enrolledCount = $this->model->getClassStudentCount($exceptId);
             if ($targetStudents < $enrolledCount) {
-                $errors[] = 'Sĩ số cố định (' . $targetStudents . ') không thể nhỏ hơn số học viên hiện có trong lớp (' . $enrolledCount . ').';
+                $errors['target_students'] = 'Sĩ số cố định (' . $targetStudents . ') không thể nhỏ hơn số học viên hiện có trong lớp (' . $enrolledCount . ').';
             }
         }
 
-        $course = null;
         if ($input['course_id'] !== null) {
             $course = $this->model->getCourseById($input['course_id']);
             if ($course === null) {
-                $errors[] = 'Khóa học được chọn không tồn tại.';
+                $errors['course_id'] = 'Khóa học được chọn không tồn tại.';
             } elseif (!empty($course['end_date'])) {
-                $today = new DateTimeImmutable('today');
+                $today     = new DateTimeImmutable('today');
                 $courseEnd = DateTimeImmutable::createFromFormat('Y-m-d', (string) $course['end_date']);
                 if ($courseEnd !== false && $courseEnd < $today) {
-                    $errors[] = 'Khóa học "' . ($course['course_name'] ?? '') . '" đã kết thúc vào ngày ' . $courseEnd->format('d/m/Y') . ', không phù hợp để mở lớp mới.';
+                    $errors['course_id'] = 'Khóa học "' . ($course['course_name'] ?? '') . '" đã kết thúc vào ngày ' . $courseEnd->format('d/m/Y') . ', không phù hợp để mở lớp mới.';
                 }
             }
         }
 
-        if ($input['teacher_id'] !== null && !$this->model->teacherExists($input['teacher_id'])) {
-            $errors[] = 'Giáo viên phụ trách không tồn tại.';
+        if ($input['teacher_id'] !== null) {
+            $teacherStatus = $this->model->getTeacherStatus($input['teacher_id']);
+            if ($teacherStatus === null) {
+                $errors['teacher_id'] = 'Giáo viên phụ trách không tồn tại.';
+            } elseif ($teacherStatus !== 'active' && $input['teacher_id'] !== $currentTeacherId) {
+                $errors['teacher_id'] = 'Tài khoản giáo viên này đang bị khóa, không thể phân công mới.';
+            }
         }
 
         if (empty($input['days_of_week'])) {
-            $errors[] = 'Vui lòng chọn ít nhất một thứ học trong tuần.';
+            $errors['days_of_week'] = 'Vui lòng chọn ít nhất một thứ học trong tuần.';
         }
 
         $startNorm = $this->normalizeTimeToSeconds($input['start_time']);
         $endNorm   = $this->normalizeTimeToSeconds($input['end_time']);
 
         if ($startNorm === null || $endNorm === null) {
-            $errors[] = 'Giờ bắt đầu và giờ kết thúc không hợp lệ (định dạng HH:MM).';
+            $errors['start_time'] = 'Giờ bắt đầu và giờ kết thúc không hợp lệ (định dạng HH:MM).';
         } else {
             if ($startNorm < '06:00:00' || $endNorm > '22:30:00') {
-                $errors[] = 'Khung giờ học phải nằm trong thời gian hoạt động thực tế (06:00 – 22:30).';
+                $errors['start_time'] = 'Khung giờ học phải nằm trong thời gian hoạt động thực tế (06:00 – 22:30).';
             }
 
             $startSec = strtotime('1970-01-01 ' . $startNorm);
             $endSec   = strtotime('1970-01-01 ' . $endNorm);
 
             if ($endSec <= $startSec) {
-                $errors[] = 'Giờ kết thúc phải lớn hơn giờ bắt đầu.';
+                $errors['end_time'] = 'Giờ kết thúc phải lớn hơn giờ bắt đầu.';
             } elseif (($endSec - $startSec) < 30 * 60) {
-                $errors[] = 'Thời lượng mỗi buổi học phải tối thiểu 30 phút.';
+                $errors['end_time'] = 'Thời lượng mỗi buổi học phải tối thiểu 30 phút.';
             } elseif (($endSec - $startSec) > 6 * 3600) {
-                $errors[] = 'Thời lượng một buổi học không vượt quá 6 tiếng (kiểm tra lại giờ nhập).';
+                $errors['end_time'] = 'Thời lượng một buổi học không vượt quá 6 tiếng (kiểm tra lại giờ nhập).';
             }
         }
 
         if ($input['room'] !== '' && mb_strlen($input['room'], 'UTF-8') > 50) {
-            $errors[] = 'Tên phòng học tối đa 50 ký tự.';
+            $errors['room'] = 'Tên phòng học tối đa 50 ký tự.';
         }
 
         if (empty($errors) && $input['teacher_id'] !== null && $startNorm !== null && $endNorm !== null) {
             if ($this->model->hasTeacherScheduleConflict((int) $input['teacher_id'], $input['days_of_week'], $startNorm, $endNorm, $exceptId)) {
-                $errors[] = 'Giáo viên đã có lịch dạy trùng thứ và khung giờ này ở lớp khác.';
+                $errors['teacher_id'] = 'Giáo viên đã có lịch dạy trùng thứ và khung giờ này ở lớp khác.';
             }
         }
 
         return $errors;
+    }
+
+    private function getBackupDir(): string
+    {
+        $dir = dirname(__DIR__, 2) . '/storage/backups';
+        if (!is_dir($dir)) {
+            mkdir($dir, 0775, true);
+        }
+        return $dir;
+    }
+
+    private function getBackupSettingsFile(): string
+    {
+        return dirname(__DIR__, 2) . '/storage/backup_settings.json';
+    }
+
+    private function getBackupSettings(): array
+    {
+        $default = [
+            'frequency'      => 'daily',
+            'backup_time'    => '02:00',
+            'data_type'      => 'Toàn bộ CSDL',
+            'storage_path'   => 'storage/backups',
+            'retention_days' => 90,
+            'updated_at'     => null,
+        ];
+
+        $file = $this->getBackupSettingsFile();
+        if (!is_file($file)) {
+            return $default;
+        }
+
+        $data = json_decode((string) file_get_contents($file), true);
+        return is_array($data) ? array_merge($default, $data) : $default;
+    }
+
+    private function cleanupExpiredBackups(int $retentionDays): int
+    {
+        $deleted       = 0;
+        $maxAgeSeconds = max(1, $retentionDays) * 86400;
+
+        foreach (glob($this->getBackupDir() . '/*.sql') ?: [] as $path) {
+            if ((time() - filemtime($path)) >= $maxAgeSeconds) {
+                if (@unlink($path)) {
+                    $deleted++;
+                }
+            }
+        }
+
+        return $deleted;
+    }
+
+    private function generateTempPassword(int $length = 10): string
+    {
+        $upper   = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+        $lower   = 'abcdefghijkmnpqrstuvwxyz';
+        $digit   = '23456789';
+        $special = '!@#$%';
+        $all     = $upper . $lower . $digit . $special;
+
+        $chars = [
+            $upper[random_int(0, strlen($upper) - 1)],
+            $lower[random_int(0, strlen($lower) - 1)],
+            $digit[random_int(0, strlen($digit) - 1)],
+            $special[random_int(0, strlen($special) - 1)],
+        ];
+        for ($i = 4; $i < $length; $i++) {
+            $chars[] = $all[random_int(0, strlen($all) - 1)];
+        }
+        for ($i = count($chars) - 1; $i > 0; $i--) {
+            $j = random_int(0, $i);
+            [$chars[$i], $chars[$j]] = [$chars[$j], $chars[$i]];
+        }
+        return implode('', $chars);
+    }
+
+    private function isValidDate(string $date): bool
+    {
+        $dt = DateTime::createFromFormat('Y-m-d', $date);
+        return $dt !== false && $dt->format('Y-m-d') === $date;
+    }
+
+    private function validatePhone(string $rawPhone, bool $required = false): ?string
+    {
+        $trimmed = trim($rawPhone);
+
+        if ($trimmed === '') {
+            return $required ? 'Vui lòng nhập số điện thoại (10 chữ số).' : null;
+        }
+
+        if (!preg_match('/^\d+$/', $trimmed)) {
+            return 'Số điện thoại chỉ được chứa ký tự số, không được có ký tự khác.';
+        }
+
+        if (!preg_match('/^0\d{9}$/', $trimmed)) {
+            return 'Số điện thoại phải bắt đầu bằng 0 và gồm đúng 10 chữ số.';
+        }
+
+        $blockedPrefixes = [
+            '02',
+        ];
+
+        $blockedNumbers = [
+            // '0900000000',
+        ];
+
+        foreach ($blockedPrefixes as $prefix) {
+            if ($prefix !== '' && str_starts_with($trimmed, $prefix)) {
+                return 'Số điện thoại không được bắt đầu bằng 02 (đầu số cảnh báo/lừa đảo).';
+            }
+        }
+
+        if (in_array($trimmed, $blockedNumbers, true)) {
+            return 'Số điện thoại nằm trong danh sách cảnh báo/lừa đảo.';
+        }
+
+        return null;
     }
 }

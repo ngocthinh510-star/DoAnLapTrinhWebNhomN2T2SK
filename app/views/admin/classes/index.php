@@ -1,5 +1,9 @@
 <?php
+declare(strict_types=1);
+
 $e = fn($v) => htmlspecialchars((string)($v ?? ''), ENT_QUOTES, 'UTF-8');
+$baseUrl = defined('BASE_URL') ? rtrim((string)BASE_URL, '/') . '/' : '';
+$csrfField = $csrfField ?? (class_exists('CsrfMiddleware') ? CsrfMiddleware::field() : '');
 
 $classes    = $classes ?? [];
 $courses    = $courses ?? [];
@@ -8,9 +12,9 @@ $keyword    = (string)($keyword ?? '');
 $courseId   = (int)($courseId ?? 0);
 $teacherId  = (int)($teacherId ?? 0);
 $status     = (string)($status ?? '');
-$page       = (int)($page ?? 1);
-$totalPages = (int)($totalPages ?? 1);
-$total      = (int)($total ?? 0);
+$page       = max(1, (int)($page ?? 1));
+$totalPages = max(1, (int)($totalPages ?? 1));
+$total      = (int)($total ?? count($classes));
 
 $sessionFlash = $_SESSION['flash'] ?? [];
 unset($_SESSION['flash']);
@@ -18,8 +22,9 @@ unset($_SESSION['flash']);
 $flashData  = is_array($flash ?? null) && !empty($flash) ? $flash : $sessionFlash;
 $successMsg = $flashData['success'] ?? (($flashData['type'] ?? '') === 'success' ? ($flashData['message'] ?? '') : '');
 $errorMsg   = $flashData['error'] ?? ($flashData['danger'] ?? (in_array($flashData['type'] ?? '', ['error', 'danger'], true) ? ($flashData['message'] ?? '') : ''));
+$infoMsg    = (($flashData['type'] ?? '') === 'info') ? ($flashData['message'] ?? '') : '';
 
-$pageUrl = fn($p) => 'index.php?' . http_build_query([
+$pageUrl = fn($p) => $baseUrl . 'index.php?' . http_build_query([
     'controller' => 'admin',
     'action'     => 'classes',
     'keyword'    => $keyword,
@@ -30,19 +35,34 @@ $pageUrl = fn($p) => 'index.php?' . http_build_query([
 ]);
 ?>
 
-<div class="d-flex justify-content-between align-items-center mb-3">
-  <h4 class="fw-bold m-0">Quản lý lớp học</h4>
-  <a class="btn btn-primary btn-sm" href="index.php?controller=admin&amp;action=createClass">+ Thêm lớp học</a>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h4 class="fw-bold m-0">Quản lý lớp học</h4>
+    <p class="text-secondary small mb-0">Danh sách lớp học, khóa học, giáo viên, sĩ số và trạng thái hoạt động</p>
+  </div>
+  <a class="btn btn-primary btn-sm" href="<?= $e($baseUrl . 'index.php?controller=admin&action=createClass') ?>">+ Thêm lớp học</a>
 </div>
 
 <?php if ($successMsg !== ''): ?>
-  <div class="alert alert-success" role="status"><?= $e($successMsg) ?></div>
+  <div class="alert alert-success alert-dismissible fade show" role="status">
+    <?= $e($successMsg) ?>
+    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
+  </div>
+<?php endif; ?>
+<?php if ($infoMsg !== ''): ?>
+  <div class="alert alert-info alert-dismissible fade show" role="status">
+    <?= $e($infoMsg) ?>
+    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
+  </div>
 <?php endif; ?>
 <?php if ($errorMsg !== ''): ?>
-  <div class="alert alert-danger" role="alert"><?= $e($errorMsg) ?></div>
+  <div class="alert alert-danger alert-dismissible fade show" role="alert">
+    <?= $e($errorMsg) ?>
+    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
+  </div>
 <?php endif; ?>
 
-<form class="card-clean p-3 mb-3" method="get" action="index.php">
+<form class="card-clean p-3 mb-3" method="get" action="<?= $e($baseUrl . 'index.php') ?>">
   <input type="hidden" name="controller" value="admin">
   <input type="hidden" name="action" value="classes">
 
@@ -87,7 +107,7 @@ $pageUrl = fn($p) => 'index.php?' . http_build_query([
     <div class="col-md-2 d-flex gap-2">
       <button type="submit" class="btn btn-primary btn-sm flex-fill">Tìm</button>
       <?php if ($keyword !== '' || $courseId > 0 || $teacherId > 0 || $status !== ''): ?>
-        <a class="btn btn-outline-secondary btn-sm" href="index.php?controller=admin&amp;action=classes">Xóa lọc</a>
+        <a class="btn btn-outline-secondary btn-sm" href="<?= $e($baseUrl . 'index.php?controller=admin&action=classes') ?>">Xóa lọc</a>
       <?php endif; ?>
     </div>
   </div>
@@ -133,8 +153,8 @@ $pageUrl = fn($p) => 'index.php?' . http_build_query([
         </td>
         <td class="text-end">
           <a class="btn btn-outline-primary btn-sm"
-             href="index.php?controller=admin&amp;action=editClass&amp;id=<?= urlencode($rowId) ?>">Sửa</a>
-          <form class="d-inline" method="post" action="index.php?controller=admin&amp;action=deleteClass"
+             href="<?= $e($baseUrl . 'index.php?controller=admin&action=editClass&id=' . urlencode($rowId)) ?>">Sửa</a>
+          <form class="d-inline" method="post" action="<?= $e($baseUrl . 'index.php?controller=admin&action=deleteClass') ?>"
                 data-name="<?= $e($row['class_name'] ?? '') ?>"
                 onsubmit="return confirm('Xóa lớp học: ' + this.dataset.name + '?')">
             <?= $csrfField ?? '' ?>
@@ -153,10 +173,19 @@ $pageUrl = fn($p) => 'index.php?' . http_build_query([
 </div>
 
 <?php if ($totalPages > 1): ?>
-  <nav class="mt-3 d-flex gap-1" aria-label="Phân trang">
-    <?php for ($p = 1; $p <= $totalPages; $p++): ?>
-      <a class="btn btn-sm <?= $p === $page ? 'btn-primary' : 'btn-outline-secondary' ?>"
-         href="<?= $e($pageUrl($p)) ?>"><?= $p ?></a>
-    <?php endfor; ?>
+  <nav class="mt-3" aria-label="Phân trang lớp học">
+    <ul class="pagination pagination-sm justify-content-end mb-0">
+      <li class="page-item <?= ($page <= 1) ? 'disabled' : '' ?>">
+        <a class="page-link" href="<?= $e($pageUrl(max(1, $page - 1))) ?>">Trước</a>
+      </li>
+      <?php for ($p = 1; $p <= $totalPages; $p++): ?>
+        <li class="page-item <?= ($p === $page) ? 'active' : '' ?>">
+          <a class="page-link" href="<?= $e($pageUrl($p)) ?>"><?= $p ?></a>
+        </li>
+      <?php endfor; ?>
+      <li class="page-item <?= ($page >= $totalPages) ? 'disabled' : '' ?>">
+        <a class="page-link" href="<?= $e($pageUrl(min($totalPages, $page + 1))) ?>">Sau</a>
+      </li>
+    </ul>
   </nav>
 <?php endif; ?>
