@@ -62,14 +62,10 @@ class StudentModel
     public function getTuitionsByStudent(int $studentId): array
     {
         $sql = '
-            SELECT
-                title,
-                amount,
-                due_date,
-                status
+            SELECT id, student_id, course_name, start_date, end_date, amount, paid_date
             FROM tuitions
             WHERE student_id = ?
-            ORDER BY due_date DESC, id DESC
+            ORDER BY id DESC
         ';
 
         $stmt = $this->db->prepare($sql);

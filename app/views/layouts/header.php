@@ -106,7 +106,41 @@ $csrfField  = class_exists('CsrfMiddleware') && method_exists('CsrfMiddleware', 
     </div>
 
     <?php if ($role !== ''): ?>
+        <?php
+        $unreadNotifCount = 0;
+        $notifUserId = (int) ($_SESSION['user_id'] ?? $_SESSION['user']['id'] ?? 0);
+        if ($notifUserId > 0) {
+            $notifModelPath = dirname(__DIR__, 2) . '/models/NotificationModel.php';
+            if (file_exists($notifModelPath)) {
+                require_once $notifModelPath;
+                global $pdo;
+                $notifConn = $pdo ?? (class_exists('Database') ? (new Database())->getConnection() : null);
+                if ($notifConn instanceof PDO) {
+                    try {
+                        $notifModel = new NotificationModel($notifConn);
+                        $unreadNotifCount = $notifModel->getUnreadCount($notifUserId);
+                    } catch (Throwable $e) {
+                        $unreadNotifCount = 0; // Tránh sập giao diện nếu chưa tạo bảng notifications
+                    }
+                }
+            }
+        }
+        ?>
         <div class="ms-auto d-flex align-items-center gap-3">
+            <!-- Chuông thông báo khẩn -->
+            <a href="<?= htmlspecialchars($baseUrl . 'index.php?controller=notification&action=index', ENT_QUOTES, 'UTF-8') ?>"
+               class="btn btn-sm btn-light border position-relative d-flex align-items-center justify-content-center"
+               style="width: 36px; height: 36px;"
+               title="Thông báo khẩn">
+                <span style="font-size: 1.05rem;">🔔</span>
+                <?php if ($unreadNotifCount > 0): ?>
+                    <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger"
+                          style="font-size: 0.65rem;">
+                        <?= $unreadNotifCount > 9 ? '9+' : $unreadNotifCount ?>
+                    </span>
+                <?php endif; ?>
+            </a>
+
             <div class="text-end lh-sm">
                 <div class="fw-semibold small"><?= htmlspecialchars($fullName, ENT_QUOTES, 'UTF-8') ?></div>
                 <span class="badge rounded-pill text-bg-light border text-primary"><?= htmlspecialchars($roleLabel, ENT_QUOTES, 'UTF-8') ?></span>

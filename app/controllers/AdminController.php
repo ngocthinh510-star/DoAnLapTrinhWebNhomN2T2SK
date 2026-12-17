@@ -981,7 +981,188 @@ class AdminController extends BaseController
         $this->redirect('admin', 'settings', ['tab' => 'notification']);
     }
 
+    // ==================== 6. QUẢN LÝ PHÂN QUYỀN (PERMISSIONS) ====================
+
+    public function permissions(): void
+    {
+        $tab = trim((string) ($_GET['tab'] ?? 'roles'));
+        if (!in_array($tab, ['roles', 'matrix', 'audit', 'logs'], true)) {
+            $tab = 'roles';
+        }
+
+        $roleKeyword = trim((string) ($_GET['role_keyword'] ?? ''));
+        $roles       = $this->model->getRoles($roleKeyword);
+
+        $selectedRole = trim((string) ($_GET['role_code'] ?? 'teacher'));
+        $roleCodes    = array_column($roles, 'role_code');
+        if (!in_array($selectedRole, $roleCodes, true)) {
+            $selectedRole = $roleCodes[0] ?? 'teacher';
+        }
+
+        $modules     = $this->model->getPermissionModules();
+        $rolePermIds = $this->model->getRolePermissionIds($selectedRole);
+
+        $userAudit = null;
+        if (isset($_GET['user_id']) && $_GET['user_id'] !== '') {
+            $uid = $this->parsePositiveId($_GET['user_id']);
+            $userAudit = $uid !== null
+                ? $this->model->getUserPermissionAudit($uid)
+                : ['user' => null, 'permissions' => []];
+        }
+
+        $anomalies = $this->model->getPermissionAnomalies();
+
+        $logFilters = [
+            'logActor'  => trim((string) ($_GET['log_actor'] ?? '')),
+            'logTarget' => trim((string) ($_GET['log_target'] ?? '')),
+            'logFrom'   => trim((string) ($_GET['log_from'] ?? '')),
+            'logTo'     => trim((string) ($_GET['log_to'] ?? '')),
+        ];
+        $logs = $this->model->getPermissionLogs($logFilters);
+
+        $this->render('admin/permission/index', [
+            'activeTab'    => $tab,
+            'roles'        => $roles,
+            'modules'      => $modules,
+            'rolePermIds'  => $rolePermIds,
+            'selectedRole' => $selectedRole,
+            'roleKeyword'  => $roleKeyword,
+            'userAudit'    => $userAudit,
+            'anomalies'    => $anomalies,
+            'logs'         => $logs,
+            'logFilters'   => $logFilters,
+            'csrf_token'   => $_SESSION['csrf_token'] ?? '',
+        ]);
+    }
+
+    public function storeRole(): void
+    {
+        $this->requirePostWithCsrf();
+
+        $code = (string) ($_POST['role_code'] ?? '');
+        $name = (string) ($_POST['role_name'] ?? '');
+        $desc = (string) ($_POST['description'] ?? '');
+
+        $res = $this->model->createRole($code, $name, $desc);
+        if ($res['ok']) {
+            $actor = $this->currentAdminActor();
+            $this->model->logPermissionChange(
+                $actor['id'],
+                $actor['name'],
+                'Vai trò',
+                strtolower(trim($code)),
+                "Tạo vai trò mới: {$name}"
+            );
+        }
+
+        $this->setFlash($res['ok'] ? 'success' : 'danger', $res['message']);
+        $this->redirect('admin', 'permissions', ['tab' => 'roles']);
+    }
+
+    public function updateRole(): void
+    {
+        $this->requirePostWithCsrf();
+
+        $id   = $this->parsePositiveId($_POST['id'] ?? null) ?? 0;
+        $name = (string) ($_POST['role_name'] ?? '');
+        $desc = (string) ($_POST['description'] ?? '');
+
+        $res = $this->model->updateRole($id, $name, $desc);
+        if ($res['ok']) {
+            $actor = $this->currentAdminActor();
+            $this->model->logPermissionChange(
+                $actor['id'],
+                $actor['name'],
+                'Vai trò',
+                "ID #{$id}",
+                "Cập nhật vai trò thành: {$name}"
+            );
+        }
+
+        $this->setFlash($res['ok'] ? 'success' : 'danger', $res['message']);
+        $this->redirect('admin', 'permissions', ['tab' => 'roles']);
+    }
+
+    public function deleteRole(): void
+    {
+        $this->requirePostWithCsrf();
+
+        $id  = $this->parsePositiveId($_POST['id'] ?? null) ?? 0;
+        $res = $this->model->deleteRole($id);
+        if ($res['ok']) {
+            $actor = $this->currentAdminActor();
+            $this->model->logPermissionChange(
+                $actor['id'],
+                $actor['name'],
+                'Vai trò',
+                "ID #{$id}",
+                $res['message']
+            );
+        }
+
+        $this->setFlash($res['ok'] ? 'success' : 'danger', $res['message']);
+        $this->redirect('admin', 'permissions', ['tab' => 'roles']);
+    }
+
+    public function saveRolePermissions(): void
+    {
+        $this->requirePostWithCsrf();
+
+        $roleCode = trim((string) ($_POST['role_code'] ?? ''));
+        $permIds  = is_array($_POST['permission_ids'] ?? null) ? $_POST['permission_ids'] : [];
+
+        $res = $this->model->saveRolePermissions($roleCode, $permIds);
+        if ($res['ok']) {
+            $actor = $this->currentAdminActor();
+            $count = count($permIds);
+            $this->model->logPermissionChange(
+                $actor['id'],
+                $actor['name'],
+                'Ma trận quyền',
+                $roleCode,
+                "Cập nhật {$count} quyền cho vai trò {$roleCode}"
+            );
+            $this->setFlash('success', "Đã lưu cấu hình phân quyền ({$count} quyền) cho vai trò \"{$roleCode}\".");
+        } else {
+            $this->setFlash('danger', $res['message'] ?? 'Không thể lưu cấu hình phân quyền.');
+        }
+
+        $this->redirect('admin', 'permissions', ['tab' => 'matrix', 'role_code' => $roleCode]);
+    }
+
+    public function revokeUserPermission(): void
+    {
+        $this->requirePostWithCsrf();
+
+        $userId = $this->parsePositiveId($_POST['user_id'] ?? null) ?? 0;
+        $permId = $this->parsePositiveId($_POST['permission_id'] ?? null) ?? 0;
+
+        $res = $this->model->revokeUserPermission($userId, $permId);
+        if ($res['ok']) {
+            $actor = $this->currentAdminActor();
+            $this->model->logPermissionChange(
+                $actor['id'],
+                $actor['name'],
+                'Tài khoản',
+                "User #{$userId}",
+                "Thu hồi quyền ID #{$permId}"
+            );
+        }
+
+        $this->setFlash($res['ok'] ? 'success' : 'danger', $res['message']);
+        $this->redirect('admin', 'permissions', ['tab' => 'audit', 'user_id' => $userId]);
+    }
+
     // ==================== HELPER PRIVATE ====================
+
+    private function currentAdminActor(): array
+    {
+        $user = method_exists($this, 'currentUser') ? $this->currentUser() : null;
+        $id   = (int) ($user['id'] ?? $_SESSION['user_id'] ?? 0);
+        $name = (string) ($user['full_name'] ?? $user['username'] ?? $_SESSION['full_name'] ?? $_SESSION['username'] ?? 'Admin');
+
+        return ['id' => $id, 'name' => $name];
+    }
 
     private function parsePositiveId(mixed $raw): ?int
     {

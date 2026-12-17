@@ -77,6 +77,26 @@ class TeacherController extends BaseController
         $this->render('teacher/schedule', ['schedules' => $schedules, 'dayNames' => $dayNames]);
     }
 
+// GET index.php?controller=teacher&action=classes
+    public function classes(): void
+    {
+        $classes   = $this->model->getTeacherClasses($this->teacherId);
+        $schedules = $this->model->getScheduleByTeacher($this->teacherId);
+        $dayNames  = [2 => 'Thứ 2', 3 => 'Thứ 3', 4 => 'Thứ 4', 5 => 'Thứ 5', 6 => 'Thứ 6', 7 => 'Thứ 7', 8 => 'Chủ nhật'];
+
+        $schedulesByClass = [];
+        foreach ($schedules as $row) {
+            $cid = (int) $row['class_id'];
+            $schedulesByClass[$cid][] = $row;
+        }
+
+        $this->render('teacher/classes', [
+            'classes'          => $classes,
+            'schedulesByClass' => $schedulesByClass,
+            'dayNames'         => $dayNames,
+        ]);
+    }
+
     /** Bảng tạm cho lịch dạy (xóa cùng khối if ở trên khi có view thật). */
     private function scheduleFallback(array $schedules, array $dayNames): void
     {
@@ -111,11 +131,11 @@ public function scores(): void
     // Lấy danh sách lớp của giáo viên.
     $classes = $this->model->getTeacherClasses($this->teacherId);
 
-    // Nhận mã lớp từ URL.
+    $classId = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
+    if ($classId === false || $classId === null) {
     $classId = filter_input(INPUT_GET, 'class_id', FILTER_VALIDATE_INT);
-    $classId = ($classId === false || $classId === null)
-        ? 0
-        : (int) $classId;
+}
+$classId = ($classId === false || $classId === null) ? 0 : $classId;
 
     // Nếu chưa chọn lớp thì mặc định chọn lớp đầu tiên.
     if ($classId <= 0 && !empty($classes)) {
@@ -157,7 +177,9 @@ public function scores(): void
         'classes' => $classes,
         'selectedClassId' => $classId,
         'examName' => $examName,
-        'students' => $students
+        'students' => $students,
+        'oldScores' => $oldScores,
+        'selectedClassId' => $classId,
     ]);
 }
 

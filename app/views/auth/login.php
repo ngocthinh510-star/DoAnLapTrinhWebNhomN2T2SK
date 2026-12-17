@@ -96,6 +96,7 @@ $csrfField = class_exists('CsrfMiddleware') && method_exists('CsrfMiddleware', '
                                     class="btn btn-toggle-password btn-toggle-password-trigger"
                                     data-target="password"
                                     aria-label="Hiện hoặc ẩn mật khẩu"
+                                    aria-pressed="false"
                                     title="Hiện/ẩn mật khẩu">
                                 <svg class="icon-eye" width="16" height="16" viewBox="0 0 24 24" fill="none"
                                      stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -125,18 +126,16 @@ $csrfField = class_exists('CsrfMiddleware') && method_exists('CsrfMiddleware', '
 <script>
 document.querySelectorAll('.btn-toggle-password-trigger').forEach((btn) => {
     btn.addEventListener('click', () => {
-        const input = document.getElementById(btn.dataset.target);
+        const targetId = btn.dataset.target;
+        const input = targetId ? document.getElementById(targetId) : null;
         if (!input) return;
 
-        const isHidden = input.type === 'password';
-        input.type = isHidden ? 'text' : 'password';
+        const showPassword = input.type === 'password';
+        input.type = showPassword ? 'text' : 'password';
+        btn.setAttribute('aria-pressed', showPassword ? 'true' : 'false');
 
-        const eyeOpen = btn.querySelector('.icon-eye');
-        const eyeOff  = btn.querySelector('.icon-eye-off');
-        if (eyeOpen && eyeOff) {
-            eyeOpen.classList.toggle('d-none', isHidden);
-            eyeOff.classList.toggle('d-none', !isHidden);
-        }
+        btn.querySelector('.icon-eye')?.classList.toggle('d-none', showPassword);
+        btn.querySelector('.icon-eye-off')?.classList.toggle('d-none', !showPassword);
     });
 });
 </script>

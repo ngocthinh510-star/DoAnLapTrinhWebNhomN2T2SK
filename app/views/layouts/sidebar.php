@@ -20,6 +20,7 @@ if ($currentRole === 'admin') {
         ['label' => 'Quản lý lớp học', 'controller' => 'admin', 'action' => 'classes'],
         ['label' => 'Sao lưu', 'controller' => 'admin', 'action' => 'backups'],
         ['label' => 'Cấu hình hệ thống', 'controller' => 'admin', 'action' => 'settings'],
+        ['label' => 'Quản lý phân quyền', 'controller' => 'admin', 'action' => 'permissions'],
     ];
 } elseif ($currentRole === 'teacher') {
     $menuItems = [

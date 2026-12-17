@@ -823,4 +823,331 @@ class AdminModel
             ]);
         }
     }
+
+    // ==================== 6. QUẢN LÝ PHÂN QUYỀN (PERMISSIONS) ====================
+
+    public function getRoles(string $keyword = ''): array
+    {
+        $sql = '
+            SELECT
+                r.id,
+                r.role_code,
+                r.role_name,
+                r.description,
+                r.is_system,
+                COUNT(u.id) AS user_count
+            FROM roles r
+            LEFT JOIN users u ON LOWER(u.role) = LOWER(r.role_code)
+            WHERE 1=1
+        ';
+        $params = [];
+
+        if ($keyword !== '') {
+            $sql .= ' AND (r.role_code LIKE :kw OR r.role_name LIKE :kw OR r.description LIKE :kw)';
+            $params[':kw'] = '%' . $keyword . '%';
+        }
+
+        $sql .= ' GROUP BY r.id, r.role_code, r.role_name, r.description, r.is_system ORDER BY r.is_system DESC, r.id ASC';
+
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function createRole(string $roleCode, string $roleName, string $description): array
+    {
+        $roleCode = strtolower(trim($roleCode));
+        $roleName = trim($roleName);
+        $description = trim($description);
+
+        if (!preg_match('/^[a-z0-9_]{2,50}$/', $roleCode)) {
+            return ['ok' => false, 'message' => 'Mã vai trò chỉ gồm chữ thường, số và dấu gạch dưới (2-50 ký tự).'];
+        }
+        if ($roleName === '') {
+            return ['ok' => false, 'message' => 'Tên vai trò không được để trống.'];
+        }
+
+        $check = $this->conn->prepare('SELECT id FROM roles WHERE role_code = :code LIMIT 1');
+        $check->execute([':code' => $roleCode]);
+        if ($check->fetch()) {
+            return ['ok' => false, 'message' => 'Mã vai trò này đã tồn tại.'];
+        }
+
+        $stmt = $this->conn->prepare('
+            INSERT INTO roles (role_code, role_name, description, is_system)
+            VALUES (:role_code, :role_name, :description, 0)
+        ');
+        $stmt->execute([
+            ':role_code'   => $roleCode,
+            ':role_name'   => $roleName,
+            ':description' => $description !== '' ? $description : null,
+        ]);
+
+        return ['ok' => true, 'message' => "Đã tạo vai trò {$roleName} ({$roleCode})."];
+    }
+
+    public function updateRole(int $id, string $roleName, string $description): array
+    {
+        $roleName = trim($roleName);
+        $description = trim($description);
+
+        if ($id <= 0 || $roleName === '') {
+            return ['ok' => false, 'message' => 'Dữ liệu cập nhật vai trò không hợp lệ.'];
+        }
+
+        $stmt = $this->conn->prepare('
+            UPDATE roles
+            SET role_name = :role_name, description = :description
+            WHERE id = :id
+        ');
+        $stmt->execute([
+            ':id'          => $id,
+            ':role_name'   => $roleName,
+            ':description' => $description !== '' ? $description : null,
+        ]);
+
+        return ['ok' => true, 'message' => 'Đã cập nhật thông tin vai trò.'];
+    }
+
+    public function deleteRole(int $id): array
+    {
+        if ($id <= 0) {
+            return ['ok' => false, 'message' => 'Vai trò không hợp lệ.'];
+        }
+
+        $stmt = $this->conn->prepare('SELECT id, role_code, role_name, is_system FROM roles WHERE id = :id LIMIT 1');
+        $stmt->execute([':id' => $id]);
+        $role = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if (!$role) {
+            return ['ok' => false, 'message' => 'Không tìm thấy vai trò cần xóa.'];
+        }
+        if ((int) $role['is_system'] === 1) {
+            return ['ok' => false, 'message' => 'Không thể xóa vai trò hệ thống.'];
+        }
+
+        $userStmt = $this->conn->prepare('SELECT COUNT(*) FROM users WHERE LOWER(role) = LOWER(:code)');
+        $userStmt->execute([':code' => $role['role_code']]);
+        if ((int) $userStmt->fetchColumn() > 0) {
+            return ['ok' => false, 'message' => 'Vai trò đang có tài khoản sử dụng, không thể xóa.'];
+        }
+
+        $del = $this->conn->prepare('DELETE FROM roles WHERE id = :id');
+        $del->execute([':id' => $id]);
+
+        return ['ok' => true, 'message' => "Đã xóa vai trò {$role['role_name']}."];
+    }
+
+    public function getPermissionModules(): array
+    {
+        $stmt = $this->conn->query('
+            SELECT id, module_key, module_name, action_key, perm_key
+            FROM permissions
+            ORDER BY sort_order ASC, id ASC
+        ');
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $modules = [];
+        foreach ($rows as $row) {
+            $mKey = (string) $row['module_key'];
+            if (!isset($modules[$mKey])) {
+                $modules[$mKey] = [
+                    'module_key'  => $mKey,
+                    'module_name' => (string) $row['module_name'],
+                    'actions'     => [],
+                ];
+            }
+            $modules[$mKey]['actions'][(string) $row['action_key']] = [
+                'id'       => (int) $row['id'],
+                'perm_key' => (string) $row['perm_key'],
+            ];
+        }
+
+        return array_values($modules);
+    }
+
+    public function getRolePermissionIds(string $roleCode): array
+    {
+        $stmt = $this->conn->prepare('
+            SELECT rp.permission_id
+            FROM role_permissions rp
+            INNER JOIN roles r ON r.id = rp.role_id
+            WHERE r.role_code = :role_code
+        ');
+        $stmt->execute([':role_code' => $roleCode]);
+        return array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+    }
+
+    public function saveRolePermissions(string $roleCode, array $permissionIds): array
+    {
+        $stmt = $this->conn->prepare('SELECT id, role_name FROM roles WHERE role_code = :code LIMIT 1');
+        $stmt->execute([':code' => $roleCode]);
+        $role = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if (!$role) {
+            return ['ok' => false, 'message' => 'Vai trò không tồn tại.'];
+        }
+
+        $validIds = array_values(array_unique(array_filter(array_map('intval', $permissionIds), fn($v) => $v > 0)));
+
+        $this->conn->beginTransaction();
+        try {
+            $del = $this->conn->prepare('DELETE FROM role_permissions WHERE role_id = :role_id');
+            $del->execute([':role_id' => (int) $role['id']]);
+
+            if (!empty($validIds)) {
+                $ins = $this->conn->prepare('INSERT INTO role_permissions (role_id, permission_id) VALUES (:role_id, :perm_id)');
+                foreach ($validIds as $pid) {
+                    $ins->execute([
+                        ':role_id' => (int) $role['id'],
+                        ':perm_id' => $pid,
+                    ]);
+                }
+            }
+
+            $this->conn->commit();
+            return ['ok' => true, 'message' => "Đã lưu phân quyền cho vai trò {$role['role_name']}."];
+        } catch (Throwable $e) {
+            if ($this->conn->inTransaction()) {
+                $this->conn->rollBack();
+            }
+            return ['ok' => false, 'message' => 'Lưu ma trận phân quyền thất bại.'];
+        }
+    }
+
+    public function getUserPermissionAudit(int $userId): array
+    {
+        if ($userId <= 0) {
+            return [];
+        }
+
+        $uStmt = $this->conn->prepare('SELECT id, username, full_name, role FROM users WHERE id = :id LIMIT 1');
+        $uStmt->execute([':id' => $userId]);
+        $user = $uStmt->fetch(PDO::FETCH_ASSOC);
+
+        if (!$user) {
+            return ['user' => null, 'permissions' => []];
+        }
+
+        $rolePermIds = $this->getRolePermissionIds((string) $user['role']);
+        $rolePermSet = array_flip($rolePermIds);
+
+        $upStmt = $this->conn->prepare('SELECT permission_id, is_allowed FROM user_permissions WHERE user_id = :uid');
+        $upStmt->execute([':uid' => $userId]);
+        $overrides = [];
+        foreach ($upStmt->fetchAll(PDO::FETCH_ASSOC) as $ov) {
+            $overrides[(int) $ov['permission_id']] = (int) $ov['is_allowed'];
+        }
+
+        $pStmt = $this->conn->query('SELECT id, module_name, action_key FROM permissions ORDER BY sort_order ASC, id ASC');
+        $perms = [];
+        foreach ($pStmt->fetchAll(PDO::FETCH_ASSOC) as $p) {
+            $pid = (int) $p['id'];
+            $fromRole = isset($rolePermSet[$pid]);
+
+            if (isset($overrides[$pid])) {
+                $allowed = $overrides[$pid] === 1;
+                $source = $allowed ? 'Cấp riêng (Override)' : 'Thu hồi riêng (Override)';
+            } else {
+                $allowed = $fromRole;
+                $source = $fromRole ? 'Theo vai trò (' . $user['role'] . ')' : 'Mặc định không có';
+            }
+
+            $perms[] = [
+                'id'          => $pid,
+                'module_name' => $p['module_name'],
+                'action_key'  => $p['action_key'],
+                'allowed'     => $allowed,
+                'source'      => $source,
+            ];
+        }
+
+        return ['user' => $user, 'permissions' => $perms];
+    }
+
+    public function revokeUserPermission(int $userId, int $permissionId): array
+    {
+        if ($userId <= 0 || $permissionId <= 0) {
+            return ['ok' => false, 'message' => 'Thiếu thông tin tài khoản hoặc quyền.'];
+        }
+
+        $stmt = $this->conn->prepare('
+            INSERT INTO user_permissions (user_id, permission_id, is_allowed)
+            VALUES (:uid, :pid, 0)
+            ON DUPLICATE KEY UPDATE is_allowed = 0
+        ');
+        $stmt->execute([':uid' => $userId, ':pid' => $permissionId]);
+
+        return ['ok' => true, 'message' => 'Đã thu hồi quyền khỏi tài khoản.'];
+    }
+
+    public function getPermissionAnomalies(): array
+    {
+        $sql = '
+            SELECT
+                u.id AS user_id,
+                u.username,
+                u.full_name,
+                u.role,
+                p.module_name,
+                p.perm_key,
+                up.is_allowed,
+                CASE WHEN rp.permission_id IS NOT NULL THEN 1 ELSE 0 END AS in_role
+            FROM user_permissions up
+            INNER JOIN users u ON u.id = up.user_id
+            INNER JOIN permissions p ON p.id = up.permission_id
+            LEFT JOIN roles r ON LOWER(r.role_code) = LOWER(u.role)
+            LEFT JOIN role_permissions rp ON rp.role_id = r.id AND rp.permission_id = up.permission_id
+            WHERE up.is_allowed <> CASE WHEN rp.permission_id IS NOT NULL THEN 1 ELSE 0 END
+            ORDER BY up.updated_at DESC
+        ';
+        return $this->conn->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function logPermissionChange(int $actorId, string $actorName, string $targetType, string $targetLabel, string $actionDesc): void
+    {
+        $stmt = $this->conn->prepare('
+            INSERT INTO permission_logs (actor_id, actor_name, target_type, target_label, action_desc)
+            VALUES (:actor_id, :actor_name, :target_type, :target_label, :action_desc)
+        ');
+        $stmt->execute([
+            ':actor_id'     => $actorId > 0 ? $actorId : null,
+            ':actor_name'   => $actorName !== '' ? $actorName : 'Admin',
+            ':target_type'  => $targetType,
+            ':target_label' => $targetLabel,
+            ':action_desc'  => $actionDesc,
+        ]);
+    }
+
+    public function getPermissionLogs(array $filters): array
+    {
+        $sql = '
+            SELECT id, actor_name, target_type, target_label, action_desc, created_at
+            FROM permission_logs
+            WHERE 1=1
+        ';
+        $params = [];
+
+        if (!empty($filters['logActor'])) {
+            $sql .= ' AND actor_name LIKE :actor';
+            $params[':actor'] = '%' . $filters['logActor'] . '%';
+        }
+        if (!empty($filters['logTarget'])) {
+            $sql .= ' AND target_label LIKE :target';
+            $params[':target'] = '%' . $filters['logTarget'] . '%';
+        }
+        if (!empty($filters['logFrom'])) {
+            $sql .= ' AND DATE(created_at) >= :from_date';
+            $params[':from_date'] = $filters['logFrom'];
+        }
+        if (!empty($filters['logTo'])) {
+            $sql .= ' AND DATE(created_at) <= :to_date';
+            $params[':to_date'] = $filters['logTo'];
+        }
+
+        $sql .= ' ORDER BY id DESC LIMIT 200';
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
 }
