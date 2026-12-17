@@ -1019,7 +1019,7 @@ class AdminController extends BaseController
 
         return $deleted;
          }
-         // ==================== 5. CẤU HÌNH HỆ THỐNG & MẪU THÔNG BÁO ====================
+       // ==================== 5. CẤU HÌNH HỆ THỐNG & MẪU THÔNG BÁO ====================
 
     public function settings(): void
     {
@@ -1028,7 +1028,9 @@ class AdminController extends BaseController
         if (!in_array($activeTab, ['notification', 'website', 'general'], true)) {
             $activeTab = 'notification';
         }
-
+        if (empty($_SESSION['csrf_token'])) {
+            $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+        }
         $this->render('admin/settings/index', [
             'settings'   => $settings,
             'activeTab'  => $activeTab,
@@ -1049,14 +1051,10 @@ class AdminController extends BaseController
 
         if ($group === 'notification') {
             $pairs = [
-                'notify_internal'   => isset($_POST['notify_internal']) ? '1' : '0',
-                'notify_bell'       => isset($_POST['notify_bell']) ? '1' : '0',
                 'tpl_account_title' => trim((string) ($_POST['tpl_account_title'] ?? '')),
                 'tpl_account_body'  => trim((string) ($_POST['tpl_account_body'] ?? '')),
                 'tpl_reset_title'   => trim((string) ($_POST['tpl_reset_title'] ?? '')),
                 'tpl_reset_body'    => trim((string) ($_POST['tpl_reset_body'] ?? '')),
-                'tpl_error_title'   => trim((string) ($_POST['tpl_error_title'] ?? '')),
-                'tpl_error_msg'     => trim((string) ($_POST['tpl_error_msg'] ?? '')),
             ];
         } elseif ($group === 'website') {
             $pairs = [
@@ -1078,43 +1076,49 @@ class AdminController extends BaseController
         }
 
         $this->model->saveSettingsBatch($pairs, $group);
-        $this->setFlash('success', 'Đã lưu cấu hình hệ thống thành công.');
-        header('Location: index.php?controller=admin&action=settings&tab=' . urlencode($group));
+        $_SESSION['flash'] = [
+            'type'    => 'success',
+            'message' => 'Đã lưu cấu hình thành công.',
+        ];
+        session_write_close();
+        header('Location: index.php?controller=admin&action=settings&tab=' . $group);
         exit;
     }
 
-   public function testNotification(): void
+    public function testNotification(): void
     {
-        $this->requirePostWithCsrf();
-
-        $type = (string) ($_POST['test_type'] ?? 'account');
+        $type     = (string) ($_POST['test_type'] ?? 'account');
         $settings = $this->model->getAllSettings();
 
+        $hoTen       = $_SESSION['full_name'] ?? $_SESSION['user']['full_name'] ?? 'Học viên';
+        $tenDangNhap = $_SESSION['username'] ?? $_SESSION['user']['username'] ?? 'hocvien01';
+
         $sampleData = [
-            '{HoTen}'           => 'Nguyễn Văn A',
-            '{TenDangNhap}'     => 'nguyenvana',
+            '{HoTen}'           => $hoTen,
+            '{TenDangNhap}'     => $tenDangNhap,
             '{LinkReset}'       => 'http://localhost:8080/N2T2SK/public/index.php?controller=auth&action=reset',
             '{ThoiGianHieuLuc}' => '15 phút',
         ];
 
         $title = match ($type) {
-            'reset' => $settings['tpl_reset_title'] ?? 'Yêu cầu đặt lại mật khẩu',
-            'error' => $settings['tpl_error_title'] ?? 'Thông báo bảo trì hệ thống',
-            default => $settings['tpl_account_title'] ?? 'Chào mừng {HoTen}',
+            'reset' => ($settings['tpl_reset_title'] ?? '') !== '' ? $settings['tpl_reset_title'] : 'Yêu cầu đặt lại mật khẩu',
+            default => ($settings['tpl_account_title'] ?? '') !== '' ? $settings['tpl_account_title'] : 'Chào mừng {HoTen} đến với hệ thống',
         };
+
         $body = match ($type) {
-            'reset' => $settings['tpl_reset_body'] ?? 'Link: {LinkReset}',
-            'error' => $settings['tpl_error_msg'] ?? 'Hệ thống đang bảo trì.',
-            default => $settings['tpl_account_body'] ?? 'Tài khoản: {TenDangNhap}',
+            'reset' => ($settings['tpl_reset_body'] ?? '') !== '' ? $settings['tpl_reset_body'] : 'Nhấn vào {LinkReset} để đặt lại mật khẩu (hiệu lực {ThoiGianHieuLuc}).',
+            default => ($settings['tpl_account_body'] ?? '') !== '' ? $settings['tpl_account_body'] : 'Xin chào {HoTen}, tài khoản của bạn là: {TenDangNhap}.',
         };
 
-        $renderedTitle = strtr($title, $sampleData);
-        $renderedBody  = strtr($body, $sampleData);
+        $finalTitle = strtr((string) $title, $sampleData);
+        $finalBody  = strtr((string) $body, $sampleData);
 
-        $this->setFlash(
-            'success',
-            "[Xem trước trên web] Tiêu đề: \"{$renderedTitle}\" — Nội dung: \"{$renderedBody}\""
-        );
+        $_SESSION['settings_preview'] = [
+            'title' => $finalTitle,
+            'body'  => $finalBody,
+        ];
+
+        session_write_close();
         header('Location: index.php?controller=admin&action=settings&tab=notification');
         exit;
     }

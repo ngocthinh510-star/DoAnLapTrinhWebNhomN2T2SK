@@ -2,7 +2,23 @@
 $tab = $activeTab ?? 'notification';
 $s = $settings ?? [];
 ?>
-
+<?php if (!empty($_SESSION['settings_preview'])): ?>
+    <?php $pv = $_SESSION['settings_preview']; ?>
+    <div class="alert alert-success alert-dismissible fade show shadow-sm" role="alert">
+        <div class="fw-bold mb-1">Xem trước thông báo trên web:</div>
+        <div><strong>Tiêu đề:</strong> <?= htmlspecialchars($pv['title'] ?? '') ?></div>
+        <div><strong>Nội dung:</strong> <?= htmlspecialchars($pv['body'] ?? '') ?></div>
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+    <?php unset($_SESSION['settings_preview']); ?>
+<?php endif; ?>
+<?php if (!empty($_SESSION['flash'])): ?>
+    <div class="alert alert-<?= htmlspecialchars($_SESSION['flash']['type'] ?? 'success') ?> alert-dismissible fade show" role="alert">
+        <?= htmlspecialchars($_SESSION['flash']['message'] ?? '') ?>
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+    <?php unset($_SESSION['flash']); ?>
+<?php endif; ?>
 <div class="d-flex justify-content-between align-items-center mb-4">
     <div>
         <h3 class="fw-bold mb-1">Cấu hình hệ thống</h3>
@@ -40,33 +56,11 @@ $s = $settings ?? [];
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token) ?>">
                 <input type="hidden" name="group" value="notification">
 
-                <!-- 1. Bật/tắt kênh thông báo -->
-                <div class="card border-0 shadow-sm mb-4">
-                    <div class="card-header bg-white border-bottom py-3">
-                        <h6 class="fw-bold mb-0">1. Kênh thông báo trong website</h6>
-                    </div>
-                    <div class="card-body">
-                        <div class="form-check form-switch mb-2">
-                            <input class="form-check-input" type="checkbox" id="notify_internal" name="notify_internal"
-                                   <?= ($s['notify_internal'] ?? '1') === '1' ? 'checked' : '' ?>>
-                            <label class="form-check-label" for="notify_internal">
-                                <strong>Thông báo nội bộ</strong> (hiển thị trong bảng tin/trang chủ)
-                            </label>
-                        </div>
-                        <div class="form-check form-switch">
-                            <input class="form-check-input" type="checkbox" id="notify_bell" name="notify_bell"
-                                   <?= ($s['notify_bell'] ?? '1') === '1' ? 'checked' : '' ?>>
-                            <label class="form-check-label" for="notify_bell">
-                                <strong>Biểu tượng chuông</strong> (thông báo nhanh trên thanh tiêu đề)
-                            </label>
-                        </div>
-                    </div>
-                </div>
 
-                <!-- 2. Mẫu thông báo tài khoản mới -->
+                <!-- 1. Mẫu thông báo tài khoản mới -->
                 <div class="card border-0 shadow-sm mb-4">
                     <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
-                        <h6 class="fw-bold mb-0">2. Mẫu thông báo tài khoản mới</h6>
+                        <h6 class="fw-bold mb-0">1. Mẫu thông báo tài khoản mới</h6>
                         <small class="text-muted">Biến hỗ trợ: <code>{HoTen}</code>, <code>{TenDangNhap}</code></small>
                     </div>
                     <div class="card-body">
@@ -82,10 +76,10 @@ $s = $settings ?? [];
                     </div>
                 </div>
 
-                <!-- 3. Mẫu thông báo đặt lại mật khẩu -->
+                <!-- 2. Mẫu thông báo hỗ trợ quên mật khẩu -->
                 <div class="card border-0 shadow-sm mb-4">
                     <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
-                        <h6 class="fw-bold mb-0">3. Mẫu thông báo đặt lại mật khẩu</h6>
+                        <h6 class="fw-bold mb-0">2. Mẫu thông báo hỗ trợ quên mật khẩu</h6>
                         <small class="text-muted">Biến hỗ trợ: <code>{LinkReset}</code>, <code>{ThoiGianHieuLuc}</code></small>
                     </div>
                     <div class="card-body">
@@ -100,31 +94,7 @@ $s = $settings ?? [];
                         </div>
                     </div>
                 </div>
-
-                <!-- 4. Mẫu thông báo lỗi hệ thống -->
-                <div class="card border-0 shadow-sm mb-4">
-                    <div class="card-header bg-white border-bottom py-3">
-                        <h6 class="fw-bold mb-0">4. Mẫu thông báo lỗi / bảo trì hệ thống</h6>
-                    </div>
-                    <div class="card-body">
-                        <div class="mb-3">
-                            <label class="form-label fw-semibold">Tiêu đề thông báo</label>
-                            <input type="text" name="tpl_error_title" class="form-control"
-                                   value="<?= htmlspecialchars($s['tpl_error_title'] ?? 'Hệ thống đang bảo trì') ?>">
-                        </div>
-                        <div>
-                            <label class="form-label fw-semibold">Nội dung hiển thị cho người dùng</label>
-                            <textarea name="tpl_error_msg" rows="2" class="form-control"><?= htmlspecialchars($s['tpl_error_msg'] ?? 'Hệ thống đang bảo trì, vui lòng quay lại sau ít phút.') ?></textarea>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="text-end">
-                    <button type="submit" class="btn btn-primary px-4">Lưu cấu hình thông báo</button>
-                </div>
-            </form>
-        </div>
-
+              
         <!-- Cột phải: Xem trước thông báo trên web -->
         <div class="col-lg-4">
             <div class="card border-0 shadow-sm">
@@ -140,7 +110,7 @@ $s = $settings ?? [];
                             <select name="test_type" class="form-select">
                                 <option value="account">Mẫu tài khoản mới</option>
                                 <option value="reset">Mẫu đặt lại mật khẩu</option>
-                                <option value="error">Mẫu lỗi / bảo trì hệ thống</option>
+
                             </select>
                         </div>
 
