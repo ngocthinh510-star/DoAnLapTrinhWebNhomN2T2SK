@@ -77,6 +77,26 @@ class TeacherController extends BaseController
         $this->render('teacher/schedule', ['schedules' => $schedules, 'dayNames' => $dayNames]);
     }
 
+// GET index.php?controller=teacher&action=classes
+    public function classes(): void
+    {
+        $classes   = $this->model->getTeacherClasses($this->teacherId);
+        $schedules = $this->model->getScheduleByTeacher($this->teacherId);
+        $dayNames  = [2 => 'Thứ 2', 3 => 'Thứ 3', 4 => 'Thứ 4', 5 => 'Thứ 5', 6 => 'Thứ 6', 7 => 'Thứ 7', 8 => 'Chủ nhật'];
+
+        $schedulesByClass = [];
+        foreach ($schedules as $row) {
+            $cid = (int) $row['class_id'];
+            $schedulesByClass[$cid][] = $row;
+        }
+
+        $this->render('teacher/classes', [
+            'classes'          => $classes,
+            'schedulesByClass' => $schedulesByClass,
+            'dayNames'         => $dayNames,
+        ]);
+    }
+
     /** Bảng tạm cho lịch dạy (xóa cùng khối if ở trên khi có view thật). */
     private function scheduleFallback(array $schedules, array $dayNames): void
     {
@@ -112,7 +132,10 @@ public function scores(): void
     $classes = $this->model->getTeacherClasses($this->teacherId);
 
     $classId = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
-    $classId = ($classId === false || $classId === null) ? 0 : $classId;
+    if ($classId === false || $classId === null) {
+    $classId = filter_input(INPUT_GET, 'class_id', FILTER_VALIDATE_INT);
+}
+$classId = ($classId === false || $classId === null) ? 0 : $classId;
 
     $examName = trim((string) ($_GET['exam_name'] ?? ''));
 
@@ -142,7 +165,8 @@ public function scores(): void
         'classId' => $classId,
         'examName' => $examName,
         'students' => $students,
-        'oldScores' => $oldScores
+        'oldScores' => $oldScores,
+        'selectedClassId' => $classId,
     ]);
 }
 

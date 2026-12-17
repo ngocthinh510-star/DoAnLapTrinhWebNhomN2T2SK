@@ -37,7 +37,7 @@ $students = $students ?? [
 
         <div class="col-md-5">
             <label for="score_class_id" class="form-label fw-semibold">Lớp học phụ trách <span class="text-danger">*</span></label>
-            <select id="score_class_id" name="class_id" class="form-select" required data-label="Lớp học">
+            <select id="score_class_id" name="id" class="form-select" required data-label="Lớp học">
                 <?php if (empty($classes)): ?>
                     <option value="">-- Chưa có lớp được phân công --</option>
                 <?php else: ?>
@@ -110,7 +110,7 @@ $students = $students ?? [
                         <?php foreach ($students as $index => $st): ?>
                             <?php
                             $studentId = (int) ($st['student_id'] ?? $st['id'] ?? 0);
-                            $scoreVal  = $st['score'] ?? '';
+                            $score = (string) ($oldScores[$studentId] ?? $st['score'] ?? '');
                             ?>
                             <tr>
                                 <td class="text-center"><?= $index + 1 ?></td>
