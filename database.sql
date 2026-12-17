@@ -1,16 +1,13 @@
--- Cơ sở dữ liệu quản lý trung tâm tiếng Anh Thủ Khoa
 CREATE DATABASE IF NOT EXISTS trungtam_tienganh
   CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE trungtam_tienganh;
 ALTER DATABASE trungtam_tienganh CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
--- Xóa bảng cũ để import lại nhiều lần
 SET FOREIGN_KEY_CHECKS = 0;
-DROP TABLE IF EXISTS tuitions, attendances, scores, enrollments, schedules,
+DROP TABLE IF EXISTS notifications, tuitions, attendances, scores, enrollments, schedules,
   classes, courses, students, parents, teachers, users;
 SET FOREIGN_KEY_CHECKS = 1;
 
--- Tài khoản đăng nhập
 CREATE TABLE users (
   id INT AUTO_INCREMENT PRIMARY KEY,
   username VARCHAR(50) NOT NULL UNIQUE,
@@ -22,7 +19,6 @@ CREATE TABLE users (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Hồ sơ giáo viên (mỗi tài khoản một hồ sơ)
 CREATE TABLE teachers (
   id INT AUTO_INCREMENT PRIMARY KEY,
   user_id INT NOT NULL UNIQUE,
@@ -30,7 +26,6 @@ CREATE TABLE teachers (
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Hồ sơ phụ huynh
 CREATE TABLE parents (
   id INT AUTO_INCREMENT PRIMARY KEY,
   user_id INT NOT NULL UNIQUE,
@@ -38,7 +33,6 @@ CREATE TABLE parents (
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Hồ sơ học viên, parent_id cho biết học viên là con của phụ huynh nào
 CREATE TABLE students (
   id INT AUTO_INCREMENT PRIMARY KEY,
   user_id INT NOT NULL UNIQUE,
@@ -48,7 +42,6 @@ CREATE TABLE students (
   FOREIGN KEY (parent_id) REFERENCES parents(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Khóa học
 CREATE TABLE courses (
   id INT AUTO_INCREMENT PRIMARY KEY,
   course_name VARCHAR(100) NOT NULL,
@@ -56,7 +49,6 @@ CREATE TABLE courses (
   end_date DATE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Lớp học thuộc một khóa học, do một giáo viên phụ trách
 CREATE TABLE classes (
   id INT AUTO_INCREMENT PRIMARY KEY,
   class_name VARCHAR(50) NOT NULL,
@@ -66,7 +58,6 @@ CREATE TABLE classes (
   FOREIGN KEY (teacher_id) REFERENCES teachers(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Lịch học (day_of_week: 2 = thứ 2, ..., 8 = chủ nhật)
 CREATE TABLE schedules (
   id INT AUTO_INCREMENT PRIMARY KEY,
   class_id INT NOT NULL,
@@ -77,7 +68,6 @@ CREATE TABLE schedules (
   FOREIGN KEY (class_id) REFERENCES classes(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Học viên đăng ký lớp
 CREATE TABLE enrollments (
   id INT AUTO_INCREMENT PRIMARY KEY,
   student_id INT NOT NULL,
@@ -87,7 +77,6 @@ CREATE TABLE enrollments (
   FOREIGN KEY (class_id) REFERENCES classes(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Điểm số (thang điểm 0 đến 10)
 CREATE TABLE scores (
   id INT AUTO_INCREMENT PRIMARY KEY,
   student_id INT NOT NULL,
@@ -99,7 +88,6 @@ CREATE TABLE scores (
   FOREIGN KEY (class_id) REFERENCES classes(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Điểm danh
 CREATE TABLE attendances (
   id INT AUTO_INCREMENT PRIMARY KEY,
   student_id INT NOT NULL,
@@ -112,19 +100,30 @@ CREATE TABLE attendances (
   FOREIGN KEY (class_id) REFERENCES classes(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Học phí: chỉ 1 bảng, học viên và phụ huynh chỉ xem
--- status: unpaid = Chưa đóng, paid = Đã đóng (View tự đổi sang tiếng Việt khi hiển thị)
 CREATE TABLE tuitions (
   id INT AUTO_INCREMENT PRIMARY KEY,
   student_id INT NOT NULL,
   title VARCHAR(100) NOT NULL,
   amount DECIMAL(12,0) NOT NULL,
   due_date DATE,
+  paid_date DATE,
   status ENUM('unpaid','paid') NOT NULL DEFAULT 'unpaid',
   FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Dữ liệu mẫu (mật khẩu của 4 tài khoản đều là 123456)
+CREATE TABLE IF NOT EXISTS notifications (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  sender_id INT NOT NULL,
+  receiver_id INT NOT NULL,
+  title VARCHAR(255) NOT NULL,
+  message TEXT NOT NULL,
+  type ENUM('urgent', 'system') NOT NULL DEFAULT 'urgent',
+  is_read TINYINT(1) DEFAULT 0,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (receiver_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 INSERT INTO users (id, username, email, password_hash, full_name, role) VALUES
 (1, 'admin', 'admin@example.com', '$2y$12$ouQZxWt4LRJ3XnkFUDw7i.1Dt4XR0tOTFGTHmpXFfQgAR6BF5V2ei', 'Quản trị viên', 'admin'),
 (2, 'teacher1', 'teacher1@example.com', '$2y$12$ouQZxWt4LRJ3XnkFUDw7i.1Dt4XR0tOTFGTHmpXFfQgAR6BF5V2ei', 'Giáo viên A', 'teacher'),
@@ -153,6 +152,5 @@ INSERT INTO scores (student_id, class_id, exam_name, score) VALUES
 INSERT INTO attendances (student_id, class_id, attendance_date, status) VALUES
 (1, 1, '2026-12-07', 'present');
 
-INSERT INTO tuitions (student_id, title, amount, due_date, status) VALUES
-(1, 'Học phí tháng 12', 1500000, '2026-12-20', 'unpaid'),
-(1, 'Học phí tháng 11', 1500000, '2026-11-20', 'paid');
+INSERT INTO tuitions (student_id, title, amount, due_date, paid_date, status) VALUES
+(1, 'Học phí Khóa tiếng Anh cơ bản', 4000000, '2026-11-25', '2026-11-25', 'paid');
