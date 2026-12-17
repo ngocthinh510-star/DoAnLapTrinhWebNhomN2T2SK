@@ -103,11 +103,11 @@ CREATE TABLE attendances (
 CREATE TABLE tuitions (
   id INT AUTO_INCREMENT PRIMARY KEY,
   student_id INT NOT NULL,
-  title VARCHAR(100) NOT NULL,
+  course_name VARCHAR(100) NOT NULL,
+  start_date DATE NOT NULL,
+  end_date DATE NOT NULL,
   amount DECIMAL(12,0) NOT NULL,
-  due_date DATE,
-  paid_date DATE,
-  status ENUM('unpaid','paid') NOT NULL DEFAULT 'unpaid',
+  paid_date DATE NOT NULL,
   FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -152,18 +152,18 @@ INSERT INTO scores (student_id, class_id, exam_name, score) VALUES
 INSERT INTO attendances (student_id, class_id, attendance_date, status) VALUES
 (1, 1, '2026-12-07', 'present');
 
-INSERT INTO tuitions (student_id, title, amount, due_date, paid_date, status) VALUES
-(1, 'Học phí Khóa tiếng Anh cơ bản', 4000000, '2026-11-25', '2026-11-25', 'paid');
+INSERT INTO tuitions (student_id, course_name, start_date, end_date, amount, paid_date) VALUES
+(1, 'Khóa tiếng Anh cơ bản', '2026-12-01', '2027-03-01', 4000000, '2026-11-25');
 
 CREATE TABLE IF NOT EXISTS notifications (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    sender_id INT NOT NULL,
-    receiver_id INT NOT NULL,
-    title VARCHAR(255) NOT NULL,
-    message TEXT NOT NULL,
-    type ENUM('urgent', 'system') NOT NULL DEFAULT 'urgent',
-    is_read TINYINT(1) DEFAULT 0,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE,
-    FOREIGN KEY (receiver_id) REFERENCES users(id) ON DELETE CASCADE
-);
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  sender_id INT NOT NULL,
+  receiver_id INT NOT NULL,
+  title VARCHAR(255) NOT NULL,
+  message TEXT NOT NULL,
+  type ENUM('urgent', 'system') NOT NULL DEFAULT 'urgent',
+  is_read TINYINT(1) DEFAULT 0,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (receiver_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

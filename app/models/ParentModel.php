@@ -157,21 +157,10 @@ class ParentModel
 
     public function getTuitionsByStudent(int $studentId): array
     {
-        $sql = 'SELECT t.id,
-                       t.title,
-                       t.amount,
-                       t.paid_date,
-                       t.due_date,
-                       GROUP_CONCAT(DISTINCT co.course_name ORDER BY co.course_name SEPARATOR ", ") AS course_names,
-                       MIN(co.start_date) AS start_date,
-                       MAX(co.end_date) AS end_date
-                FROM tuitions t
-                LEFT JOIN enrollments e ON e.student_id = t.student_id
-                LEFT JOIN classes c ON c.id = e.class_id
-                LEFT JOIN courses co ON co.id = c.course_id
-                WHERE t.student_id = ?
-                GROUP BY t.id, t.title, t.amount, t.paid_date, t.due_date
-                ORDER BY t.id DESC
+        $sql = 'SELECT id, student_id, course_name, start_date, end_date, amount, paid_date
+                FROM tuitions
+                WHERE student_id = ?
+                ORDER BY id DESC
                 LIMIT 1';
 
         $st = $this->db->prepare($sql);
