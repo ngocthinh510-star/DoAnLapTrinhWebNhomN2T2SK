@@ -25,8 +25,10 @@ abstract class BaseController
             throw new InvalidArgumentException("Tên view không hợp lệ: {$view}");
         }
 
-        $viewsDir = dirname(__DIR__) . '/views';
-        $files = [];
+        $appRoot  = dirname(__DIR__);
+        $viewsDir = $appRoot . '/views';
+        $files    = [];
+
         if ($withLayout) {
             $files[] = $viewsDir . '/layouts/header.php';
         }
@@ -34,9 +36,12 @@ abstract class BaseController
         if ($withLayout) {
             $files[] = $viewsDir . '/layouts/footer.php';
         }
+
+        $projectRoot = dirname($appRoot);
         foreach ($files as $file) {
             if (!is_file($file)) {
-                throw new RuntimeException('Chưa có file view: ' . str_replace(dirname(__DIR__, 2) . '/', '', $file));
+                $relative = ltrim(str_replace($projectRoot, '', $file), '/\\');
+                throw new RuntimeException('Chưa có file view: ' . $relative);
             }
         }
 
@@ -44,16 +49,19 @@ abstract class BaseController
             throw new RuntimeException('Thiếu app/core/CsrfMiddleware.php (việc KY-02)');
         }
 
+        $flash = $_SESSION['flash'] ?? null;
+        unset($_SESSION['flash']);
+
         $vars = $data;
         $vars['currentUser'] = $this->currentUser();
         $vars['csrfField']   = CsrfMiddleware::field();
-        $vars['flash']       = $_SESSION['flash'] ?? null;
-        unset($_SESSION['flash']);
+        $vars['flash']       = is_array($flash) ? $flash : ($vars['flash'] ?? null);
 
         $renderer = static function (string $__file, array $__vars): void {
             extract($__vars, EXTR_SKIP);
             require $__file;
         };
+
         foreach ($files as $file) {
             $renderer($file, $vars);
         }

@@ -82,8 +82,22 @@ class AdminController extends BaseController
 
     public function createUser(): void
     {
+        $roles = self::ROLES;
+        if (method_exists($this->model, 'getRoles')) {
+            $roleRows = $this->model->getRoles('');
+            $dynamicRoles = [];
+            foreach ($roleRows as $row) {
+                if (!empty($row['role_code']) && !empty($row['role_name'])) {
+                    $dynamicRoles[(string) $row['role_code']] = (string) $row['role_name'];
+                }
+            }
+            if ($dynamicRoles !== []) {
+                $roles = $dynamicRoles;
+            }
+        }
+
         $this->render('admin/users/create', [
-            'roles'   => self::ROLES,
+            'roles'   => $roles,
             'parents' => $this->model->getAllParents(),
             'old'     => [],
             'errors'  => [],
@@ -1463,4 +1477,4 @@ class AdminController extends BaseController
 
         return null;
     }
-}
+}                                                             

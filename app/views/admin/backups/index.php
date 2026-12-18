@@ -1,3 +1,9 @@
+<?php
+$csrf_token = (string) ($csrf_token ?? ($_SESSION['csrf_token'] ?? ''));
+$files      = (isset($files) && is_array($files)) ? $files : [];
+$settings   = (isset($settings) && is_array($settings)) ? $settings : [];
+$filters    = (isset($filters) && is_array($filters)) ? $filters : [];
+?>
 <div class="d-flex justify-content-between align-items-center mb-4">
     <div>
         <h3 class="fw-bold mb-1">Sao lưu</h3>

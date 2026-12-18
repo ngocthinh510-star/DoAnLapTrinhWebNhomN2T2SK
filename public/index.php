@@ -24,7 +24,7 @@ if (file_exists($baseDir . '/app/models/UserModel.php')) {
     require_once $baseDir . '/app/models/UserModel.php';
 }
 $allowedRoutes = [
-    'auth'    => ['login', 'logout'],
+    'auth'    => ['login', 'logout', 'changePassword', 'forgotPassword', 'resetPassword'],
     'admin'   => [
         'index',
         'users', 'createUser', 'storeUser', 'editUser', 'updateUser',
