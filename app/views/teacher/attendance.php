@@ -10,7 +10,7 @@ $classes         = is_array($classes ?? null) ? $classes : [];
 $students        = is_array($students ?? null) ? $students : [];
 $attendances     = is_array($attendances ?? null) ? $attendances : [];
 $selectedClassId = isset($selectedClassId) ? (int) $selectedClassId : 0;
-$date            = (string) ($date ?? date('Y-m-d'));
+$date            = (string) ($attendanceDate ?? $date ?? date('Y-m-d'));
 $csrfField       = class_exists('CsrfMiddleware') && method_exists('CsrfMiddleware', 'field')
     ? CsrfMiddleware::field()
     : '<input type="hidden" name="csrf_token" value="' . $e((string) ($_SESSION['csrf_token'] ?? '')) . '">';
@@ -20,6 +20,7 @@ $statusMap = [
     'late'    => ['Đi muộn', 'student-status is-warning'],
     'absent'  => ['Vắng', 'student-status is-danger'],
 ];
+$flash = is_array($flash ?? null) ? $flash : null;
 ?>
 
 <div class="student-page-heading d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
@@ -30,6 +31,11 @@ $statusMap = [
     </div>
     <span class="student-meta-pill"><?= $e($date) ?></span>
 </div>
+
+<?php if (!empty($flash['message'])): ?>
+    <?php $flashType = in_array($flash['type'] ?? '', ['success', 'danger', 'warning', 'info'], true) ? $flash['type'] : 'info'; ?>
+    <div class="alert alert-<?= $e($flashType) ?>" role="status"><?= $e($flash['message']) ?></div>
+<?php endif; ?>
 
 <section class="card-clean p-3 p-lg-4 mb-4">
     <form method="GET" action="<?= $e($baseUrl . 'index.php') ?>" class="row g-2 align-items-end">
@@ -93,14 +99,14 @@ $statusMap = [
                                 <td class="fw-semibold"><?= $e($st['full_name'] ?? ('Học viên #' . $sid)) ?></td>
                                 <td><span class="<?= $e($statusClass) ?>"><?= $e($label) ?></span></td>
                                 <td>
-                                    <select name="status[<?= $sid ?>]" class="form-select form-select-sm">
+                                    <select name="attendance[<?= $sid ?>][status]" class="form-select form-select-sm">
                                         <option value="present" <?= $cur === 'present' ? 'selected' : '' ?>>Có mặt</option>
                                         <option value="late" <?= $cur === 'late' ? 'selected' : '' ?>>Đi muộn</option>
                                         <option value="absent" <?= $cur === 'absent' ? 'selected' : '' ?>>Vắng</option>
                                     </select>
                                 </td>
                                 <td>
-                                    <input type="text" name="note[<?= $sid ?>]" class="form-control form-control-sm"
+                                    <input type="text" name="attendance[<?= $sid ?>][note]" class="form-control form-control-sm"
                                            value="<?= $e($note) ?>" placeholder="Ghi chú (nếu có)">
                                 </td>
                             </tr>

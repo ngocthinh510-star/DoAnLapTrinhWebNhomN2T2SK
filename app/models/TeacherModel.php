@@ -335,6 +335,12 @@ class TeacherModel
     public function saveClassAttendance(int $classId, string $attendanceDate, array $records): void
     {
         $allowedStatus = ['present', 'absent', 'late'];
+        $enrollmentQuery = $this->db->prepare('SELECT student_id FROM enrollments WHERE class_id = ?');
+        $enrollmentQuery->execute([$classId]);
+        $enrolledStudentIds = array_fill_keys(
+            array_map('intval', $enrollmentQuery->fetchAll(PDO::FETCH_COLUMN)),
+            true
+        );
 
         $this->db->beginTransaction();
         try {
@@ -350,6 +356,12 @@ class TeacherModel
                 $sid = (int) $studentId;
                 if ($sid <= 0) {
                     continue;
+                }
+                if (!isset($enrolledStudentIds[$sid])) {
+                    throw new InvalidArgumentException('Student is not enrolled in this class.');
+                }
+                if (!is_array($item)) {
+                    throw new InvalidArgumentException('Invalid attendance record.');
                 }
                 $status = (string) ($item['status'] ?? 'present');
                 if (!in_array($status, $allowedStatus, true)) {

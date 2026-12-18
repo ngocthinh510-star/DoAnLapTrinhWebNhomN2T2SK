@@ -49,7 +49,8 @@ if ($currentRole === 'admin') {
         ['label' => $isEn ? 'Dashboard' : 'Tổng quan', 'controller' => 'teacher', 'action' => 'index'],
         ['label' => $isEn ? 'Teaching Schedule' : 'Lịch dạy', 'controller' => 'teacher', 'action' => 'schedule'],
         ['label' => $isEn ? 'My Classes' : 'Lớp phụ trách', 'controller' => 'teacher', 'action' => 'classes'],
-        ['label' => $isEn ? 'Attendance & Scores' : 'Điểm danh & Điểm số', 'controller' => 'teacher', 'action' => 'scores'],
+        ['label' => $isEn ? 'Attendance' : 'Điểm danh', 'controller' => 'teacher', 'action' => 'attendance'],
+        ['label' => $isEn ? 'Scores' : 'Điểm số', 'controller' => 'teacher', 'action' => 'scores'],
     ];
 } elseif ($currentRole === 'student') {
     $menuItems = [

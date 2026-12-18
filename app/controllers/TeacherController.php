@@ -276,13 +276,21 @@ class TeacherController extends BaseController
 
     public function saveAttendance(): void
     {
-        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
-            $this->redirect('teacher', 'attendance');
-        }
+        $this->requirePostWithCsrf();
 
         $classId = (int) ($_POST['class_id'] ?? 0);
         $date    = trim((string) ($_POST['attendance_date'] ?? $_POST['date'] ?? ''));
         $records = is_array($_POST['attendance'] ?? null) ? $_POST['attendance'] : [];
+
+        // Accept the older form shape as well while existing pages are refreshed.
+        if ($records === [] && is_array($_POST['status'] ?? null)) {
+            foreach ($_POST['status'] as $studentId => $status) {
+                $records[$studentId] = [
+                    'status' => $status,
+                    'note' => is_array($_POST['note'] ?? null) ? ($_POST['note'][$studentId] ?? '') : '',
+                ];
+            }
+        }
 
         if ($classId <= 0 || !$this->isValidDate($date)) {
             http_response_code(400);
@@ -290,7 +298,17 @@ class TeacherController extends BaseController
         }
 
         $this->verifyClassTeacher($classId);
-        $this->model->saveClassAttendance($classId, $date, $records);
+        if ($records === []) {
+            $this->setFlash('warning', 'Không có dữ liệu điểm danh để lưu.');
+        } else {
+            try {
+                $this->model->saveClassAttendance($classId, $date, $records);
+                $this->setFlash('success', 'Đã lưu điểm danh cho ' . count($records) . ' học viên.');
+            } catch (Throwable $e) {
+                error_log('Failed to save class attendance: ' . $e->getMessage());
+                $this->setFlash('danger', 'Không thể lưu điểm danh. Vui lòng thử lại.');
+            }
+        }
 
         $this->redirect('teacher', 'attendance', ['class_id' => $classId, 'date' => $date]);
     }
