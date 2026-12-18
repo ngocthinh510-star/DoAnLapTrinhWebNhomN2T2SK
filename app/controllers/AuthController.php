@@ -3,10 +3,8 @@ declare(strict_types=1);
 
 class AuthController extends BaseController
 {
-    /** Hash giả để thời gian phản hồi giống nhau khi tên đăng nhập không tồn tại. */
     private const DUMMY_HASH = '$2y$12$ouQZxWt4LRJ3XnkFUDw7i.1Dt4XR0tOTFGTHmpXFfQgAR6BF5V2ei';
 
-    /** GET: hiện form đăng nhập | POST: xử lý đăng nhập */
     public function login(): void
     {
         if (AuthMiddleware::check()) {
@@ -20,7 +18,6 @@ class AuthController extends BaseController
         $this->render('auth/login', ['error' => null, 'username' => ''], false);
     }
 
-    /** POST: đăng xuất, hủy sạch session */
     public function logout(): void
     {
         $this->requirePostWithCsrf();
@@ -36,7 +33,6 @@ class AuthController extends BaseController
         exit;
     }
 
-    /** GET/POST: người dùng tự đổi mật khẩu, áp dụng ngay không cần admin duyệt */
     public function changePassword(): void
     {
         AuthMiddleware::requireLogin();
@@ -65,25 +61,30 @@ class AuthController extends BaseController
             } elseif ($newPassword !== $confirmPassword) {
                 $this->setFlash('warning', 'Mật khẩu xác nhận không khớp.');
             } else {
-                $userModel = new UserModel();
-                $result    = $userModel->updatePasswordSelfService(
-                    $userId,
-                    $currentPassword,
-                    $newPassword,
-                    (string) ($_SESSION['role'] ?? ''),
-                    $_SERVER['REMOTE_ADDR'] ?? null,
-                    $_SERVER['HTTP_USER_AGENT'] ?? null
-                );
+                try {
+                    $userModel = new UserModel();
+                    $result    = $userModel->updatePasswordSelfService(
+                        $userId,
+                        $currentPassword,
+                        $newPassword,
+                        (string) ($_SESSION['role'] ?? ''),
+                        $_SERVER['REMOTE_ADDR'] ?? null,
+                        $_SERVER['HTTP_USER_AGENT'] ?? null
+                    );
 
-                $this->setFlash($result['ok'] ? 'success' : 'danger', (string) $result['message']);
+                    $this->setFlash($result['ok'] ? 'success' : 'danger', (string) $result['message']);
 
-                if ($result['ok']) {
-                    $flash = $_SESSION['flash'] ?? null;
-                    session_regenerate_id(true);
-                    unset($_SESSION['csrf_token']);
-                    if (is_array($flash)) {
-                        $_SESSION['flash'] = $flash;
+                    if ($result['ok']) {
+                        $flash = $_SESSION['flash'] ?? null;
+                        session_regenerate_id(true);
+                        unset($_SESSION['csrf_token']);
+                        if (is_array($flash)) {
+                            $_SESSION['flash'] = $flash;
+                        }
                     }
+                } catch (Throwable $e) {
+                    error_log('Change password DB error: ' . $e->getMessage());
+                    $this->setFlash('danger', 'Hệ thống đang bận, vui lòng thử lại sau.');
                 }
             }
 
@@ -93,7 +94,6 @@ class AuthController extends BaseController
         $this->render('auth/change_password');
     }
 
-    /** GET: Quên mật khẩu — hiện luôn thông báo xanh hướng dẫn lên trung tâm */
     public function forgotPassword(): void
     {
         [$templateTitle, $templateBody] = $this->getResetTemplate();
@@ -114,11 +114,17 @@ class AuthController extends BaseController
         ], false);
     }
 
-    /** GET/POST: Đặt lại mật khẩu qua liên kết từ mẫu thông báo */
     public function resetPassword(): void
     {
-        $token     = trim((string) ($_GET['token'] ?? $_POST['token'] ?? ''));
-        $userModel = new UserModel();
+        $token = trim((string) ($_GET['token'] ?? $_POST['token'] ?? ''));
+
+        try {
+            $userModel = new UserModel();
+        } catch (Throwable $e) {
+            error_log('Reset password DB error: ' . $e->getMessage());
+            $this->setFlash('danger', 'Hệ thống đang bận, vui lòng thử lại sau.');
+            $this->redirect('auth', 'login');
+        }
 
         if ($this->isPost()) {
             $this->requirePostWithCsrf();
@@ -168,7 +174,14 @@ class AuthController extends BaseController
             return;
         }
 
-        $user = (new UserModel())->findByUsername($username);
+        try {
+            $user = (new UserModel())->findByUsername($username);
+        } catch (Throwable $e) {
+            error_log('Login DB error: ' . $e->getMessage());
+            $this->showLoginError('Hệ thống đang bận, vui lòng thử lại sau.', $username);
+            return;
+        }
+
         $passwordOk = password_verify($password, $user['password_hash'] ?? self::DUMMY_HASH);
 
         if ($user === null || !$passwordOk) {
@@ -180,7 +193,6 @@ class AuthController extends BaseController
             return;
         }
 
-        // Chỉ tạo dữ liệu session khi đăng nhập thành công
         session_regenerate_id(true);
         unset($_SESSION['csrf_token']);
         $_SESSION['user_id']   = (int) $user['id'];
@@ -217,9 +229,6 @@ class AuthController extends BaseController
 
         try {
             $db = (new Database())->getConnection();
-            if (!$db instanceof PDO) {
-                return [$defaultTitle, $defaultBody];
-            }
             $stmt = $db->query(
                 "SELECT setting_key, setting_value FROM settings
                  WHERE setting_key IN ('password_reset_title', 'password_reset_template', 'reset_template_title', 'reset_template_body')"

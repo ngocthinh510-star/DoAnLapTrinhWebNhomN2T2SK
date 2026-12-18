@@ -1,4 +1,4 @@
-<?php
+=<?php
 declare(strict_types=1);
 
 class UserModel
@@ -7,7 +7,11 @@ class UserModel
 
     public function __construct(?PDO $db = null)
     {
-        $this->db = $db ?? (new Database())->getConnection(); // class Database trong config/database.php
+        $conn = $db ?? (new Database())->getConnection();
+        if (!$conn instanceof PDO) {
+            throw new RuntimeException('Không khởi tạo được kết nối PDO cho UserModel.');
+        }
+        $this->db = $conn;
     }
 
     public function findByUsername(string $username): ?array
@@ -29,10 +33,6 @@ class UserModel
         return $stmt->fetch() ?: null;
     }
 
-    /**
-     * Lấy id hồ sơ (teachers.id / students.id / parents.id) từ users.id.
-     * Ví dụ: $studentId = (new UserModel())->getProfileId('student', (int) $_SESSION['user_id']);
-     */
     public function getProfileId(string $role, int $userId): ?int
     {
         $tables = ['teacher' => 'teachers', 'student' => 'students', 'parent' => 'parents'];
@@ -99,7 +99,6 @@ class UserModel
                 $userAgent !== null ? substr($userAgent, 0, 255) : null,
             ]);
         } catch (Throwable $e) {
-            // Không chặn luồng đổi mật khẩu nếu bảng log chưa được import
         }
     }
 
