@@ -207,17 +207,8 @@ class TeacherController extends BaseController
 
         $this->verifyClassTeacher($classId);
 
-        $studentNameMap = [];
-        foreach ($this->model->getStudentsForScoring($classId) as $st) {
-            $studentNameMap[(int) $st['student_id']] = (string) ($st['full_name'] ?? '');
-        }
-
         try {
-            if (method_exists($this->model, 'appendScoreEntry')) {
-                $this->model->appendScoreEntry($this->teacherId, $classId, $examName, $scores, $studentNameMap);
-            } else {
-                $this->model->saveBatchScores($classId, $examName, $scores);
-            }
+            $this->model->saveBatchScores($classId, $examName, $scores);
 
             $this->setFlash('success', 'Lưu điểm thành công.');
             $_SESSION['flash_success'] = 'Lưu điểm thành công.';

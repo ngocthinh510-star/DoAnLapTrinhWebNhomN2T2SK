@@ -140,7 +140,14 @@ class ParentModel
         $sql = 'SELECT sc.id, sc.class_id, c.class_name, sc.exam_name, sc.score
                 FROM scores sc
                 JOIN classes c ON c.id = sc.class_id
-                WHERE sc.student_id = ?';
+                WHERE sc.student_id = ?
+                  AND sc.id = (
+                      SELECT MAX(latest.id)
+                      FROM scores latest
+                      WHERE latest.student_id = sc.student_id
+                        AND latest.class_id = sc.class_id
+                        AND latest.exam_name = sc.exam_name
+                  )';
         $params = [$studentId];
 
         if ($classId !== null) {

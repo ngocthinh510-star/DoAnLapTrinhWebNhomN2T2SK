@@ -176,7 +176,7 @@ $examColumnLabel = $examName !== ''
         </div>
         <div class="col-md-7 small text-secondary">
             <div>Quy định: Nhập điểm từ <strong>0</strong> đến <strong>10</strong>.</div>
-            <div>Mỗi lần bấm <strong>Lưu bảng điểm</strong> sẽ tạo thêm 1 lần lưu mới vào danh sách.</div>
+            Lưu lại cùng lớp và tên bài sẽ cập nhật điểm hiện tại, không tạo bản ghi trùng.
         </div>
     </div>
 
@@ -279,7 +279,7 @@ $examColumnLabel = $examName !== ''
         </div>
     <?php else: ?>
         <p class="text-secondary small mb-0">
-            Chưa có bản ghi điểm nào được lưu. Bấm <strong>Lưu bảng điểm</strong> để tạo lần lưu mới.
+            Chưa có bản ghi điểm nào được lưu. Nhập điểm rồi bấm <strong>Lưu bảng điểm</strong> để lưu.
         </p>
     <?php endif; ?>
 </div>

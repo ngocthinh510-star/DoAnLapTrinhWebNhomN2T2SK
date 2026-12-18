@@ -189,7 +189,7 @@ class TeacherModel
     }
 
     /**
-     * Mỗi lần bấm Lưu bảng điểm sẽ INSERT thêm 1 bản ghi điểm mới (không ghi đè lịch sử cũ).
+     * Older callers use this alias; scores for the same exam are updated without duplication.
      */
     public function appendScoreEntry(
         int $teacherId,
@@ -198,26 +198,7 @@ class TeacherModel
         array $scores,
         array $studentNameMap = []
     ): void {
-        [$examName, $validScores] = $this->normalizeAndValidateScores($classId, $examName, $scores);
-
-        try {
-            $this->db->beginTransaction();
-
-            $ins = $this->db->prepare(
-                'INSERT INTO scores (student_id, class_id, exam_name, score) VALUES (?, ?, ?, ?)'
-            );
-
-            foreach ($validScores as $item) {
-                $ins->execute([$item['student_id'], $classId, $examName, $item['score']]);
-            }
-
-            $this->db->commit();
-        } catch (Throwable $exception) {
-            if ($this->db->inTransaction()) {
-                $this->db->rollBack();
-            }
-            throw $exception;
-        }
+        $this->saveBatchScores($classId, $examName, $scores);
     }
 
     /**
@@ -253,14 +234,15 @@ class TeacherModel
         $st->execute($params);
         $rows = $st->fetchAll(PDO::FETCH_ASSOC);
 
-        // Gom theo từng bài kiểm tra (hoặc mỗi đợt lưu nếu có chênh lệch > 5 giây khi có created_at)
+        // Show one current score per student and exam; ignore duplicate rows from older saves.
         $entries = [];
         $indexByKey = [];
+        $seenStudents = [];
 
         foreach ($rows as $row) {
             $examName  = (string) ($row['exam_name'] ?? 'Bài kiểm tra');
             $createdAt = (string) ($row['created_at'] ?? '');
-            $batchKey  = $examName . '|' . ($createdAt !== '' ? substr($createdAt, 0, 16) : 'batch_' . (int) $row['id']);
+            $batchKey  = $examName;
 
             if (!isset($indexByKey[$batchKey])) {
                 $indexByKey[$batchKey] = count($entries);
@@ -272,8 +254,13 @@ class TeacherModel
             }
 
             $idx = $indexByKey[$batchKey];
+            $studentId = (int) $row['student_id'];
+            if (isset($seenStudents[$batchKey][$studentId])) {
+                continue;
+            }
+            $seenStudents[$batchKey][$studentId] = true;
             $entries[$idx]['items'][] = [
-                'student_id' => (int) $row['student_id'],
+                'student_id' => $studentId,
                 'full_name'  => (string) ($row['full_name'] ?? ''),
                 'score'      => $row['score'],
             ];
