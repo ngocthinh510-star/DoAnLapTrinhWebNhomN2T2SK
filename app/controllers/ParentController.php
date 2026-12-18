@@ -27,19 +27,26 @@ class ParentController extends BaseController
     // GET index.php?controller=parent&action=index
     public function index(): void
     {
-        $baseUrl = defined('BASE_URL') ? rtrim((string) BASE_URL, '/') . '/' : '';
-        $currentUserId = (int) ($_SESSION['user_id'] ?? 0);
+        $children = $this->model->getChildrenByParentId($this->parentId);
 
-        // Lần đầu vào phân hệ phụ huynh sau khi đăng nhập/đổi tài khoản -> mở trang lịch học của con
-        if (($_SESSION['parent_landed_user_id'] ?? 0) !== $currentUserId) {
-            $_SESSION['parent_landed_user_id'] = $currentUserId;
-            header('Location: ' . $baseUrl . 'index.php?controller=parent&action=schedule');
-            exit;
+        $from = date('Y-m-01');
+        $to   = date('Y-m-t');
+        $attendances = [];
+        $tuitions    = [];
+
+        foreach ($children as $child) {
+            $sid = (int) ($child['id'] ?? 0);
+            if ($sid > 0) {
+                $attendances = array_merge($attendances, $this->model->getAttendanceDetails($sid, $from, $to, null));
+                $tuitions    = array_merge($tuitions, $this->model->getTuitionsByStudent($sid));
+            }
         }
 
         $this->render('parent/index', [
-            'profile'  => $this->model->getProfileByParentId($this->parentId),
-            'children' => $this->model->getChildrenByParentId($this->parentId),
+            'profile'     => $this->model->getProfileByParentId($this->parentId),
+            'children'    => $children,
+            'attendances' => $attendances,
+            'tuitions'    => $tuitions,
         ]);
     }
 

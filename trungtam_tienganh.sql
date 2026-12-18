@@ -3,9 +3,9 @@
 -- https://www.phpmyadmin.net/
 --
 -- Máy chủ: 127.0.0.1
--- Thời gian đã tạo: Th12 17, 2026 lúc 08:30 PM
--- Phiên bản máy phục vụ: 10.11.16-MariaDB
--- Phiên bản PHP: 8.3.36
+-- Thời gian đã tạo: Th12 18, 2026 lúc 05:33 AM
+-- Phiên bản máy phục vụ: 10.11.19-MariaDB
+-- Phiên bản PHP: 8.5.13
 
 SET SQL_MODE = "NO_AUTO_VALUE_ON_ZERO";
 START TRANSACTION;
@@ -350,7 +350,7 @@ CREATE TABLE `scores` (
   `class_id` int(11) NOT NULL,
   `exam_name` varchar(100) NOT NULL,
   `score` decimal(4,2) NOT NULL
-) ;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
 -- Đang đổ dữ liệu cho bảng `scores`
@@ -377,7 +377,7 @@ CREATE TABLE `students` (
 --
 
 INSERT INTO `students` (`id`, `user_id`, `parent_id`, `date_of_birth`) VALUES
-(1, 3, NULL, '2010-05-20'),
+(1, 3, 1, '2010-05-20'),
 (3, 5, NULL, '2006-02-02'),
 (4, 6, 2, '2004-05-02'),
 (6, 9, 2, '2007-02-10');
@@ -429,18 +429,6 @@ CREATE TABLE `teachers` (
   `user_id` int(11) NOT NULL,
   `phone` varchar(20) DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-
-CREATE TABLE IF NOT EXISTS password_change_logs (
-    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    user_id INT NOT NULL,
-    role VARCHAR(32) NOT NULL,
-    ip_address VARCHAR(45) DEFAULT NULL,
-    user_agent VARCHAR(255) DEFAULT NULL,
-    changed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    INDEX idx_user_changed (user_id, changed_at),
-    CONSTRAINT fk_pw_logs_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 --
 -- Đang đổ dữ liệu cho bảng `teachers`
@@ -498,7 +486,7 @@ INSERT INTO `users` (`id`, `username`, `email`, `password_hash`, `full_name`, `r
 (1, 'admin', 'admin@example.com', '$2y$10$iFuV9UvFOmkvpm7HsOKk0uVjNKzEQIIdV46D6Gg5LciFqZYutAAC6', 'Quản trị viên', 'admin', 'active', '2026-12-07 07:40:15'),
 (2, 'teacher1', 'teacher1@example.com', '$2y$12$ouQZxWt4LRJ3XnkFUDw7i.1Dt4XR0tOTFGTHmpXFfQgAR6BF5V2ei', 'Giáo viên A', 'teacher', 'active', '2026-12-07 07:40:15'),
 (3, 'student1', 'student1@example.com', '$2y$12$ouQZxWt4LRJ3XnkFUDw7i.1Dt4XR0tOTFGTHmpXFfQgAR6BF5V2ei', 'Học viên B', 'student', 'active', '2026-12-07 07:40:15'),
-(4, 'parent1', 'parent1@example.com', '$2y$10$dMLwnWHZJWoiXVbumQaEqudGA4zo.BDQcSR3fECNdwKmwSXhlDnaW', 'Phụ huynh C', 'parent', 'active', '2026-12-07 07:40:15'),
+(4, 'parent1', 'parent1@example.com', '$2y$12$ouQZxWt4LRJ3XnkFUDw7i.1Dt4XR0tOTFGTHmpXFfQgAR6BF5V2ei', 'Phụ huynh C', 'parent', 'active', '2026-12-07 07:40:15'),
 (5, 'student2', 'student2@gmail.com', '$2y$10$cSy7SkQYE7D10W7qBzw/YuGPK8MMe5dYBYUbyRCxzeoi5aIoM0Ebu', 'Nguyễn Văn C', 'student', 'active', '2026-12-15 03:29:28'),
 (6, 'student3', 'Student3@gmail.com', '$2y$10$FIEsmw4M23xkSdlgLV/EYe8wKR64t472jMmNoM82qWFQ/XOqG7j2S', 'ANH TRẦN LIÊN', 'student', 'active', '2026-12-16 10:34:16'),
 (7, 'teacher2', 'Teacher2@gmail.com', '$2y$10$f073F5qEGqR4z9xKFmdhP..8phbdAue1xQSwiTCdqGmHi9vWdp3se', 'Nguyễn Thị Lan', 'teacher', 'active', '2026-12-16 10:36:45'),
@@ -519,17 +507,6 @@ CREATE TABLE `user_permissions` (
   `is_allowed` tinyint(1) NOT NULL DEFAULT 1,
   `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-
-CREATE TABLE IF NOT EXISTS password_resets (
-    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    user_id INT NOT NULL,
-    token_hash VARCHAR(64) NOT NULL,
-    used_at DATETIME DEFAULT NULL,
-    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    INDEX idx_token_hash (token_hash),
-    CONSTRAINT fk_pw_resets_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 --
 -- Chỉ mục cho các bảng đã đổ
@@ -734,7 +711,7 @@ ALTER TABLE `schedules`
 -- AUTO_INCREMENT cho bảng `scores`
 --
 ALTER TABLE `scores`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
 
 --
 -- AUTO_INCREMENT cho bảng `students`
@@ -853,4 +830,3 @@ COMMIT;
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;
 /*!40101 SET CHARACTER_SET_RESULTS=@OLD_CHARACTER_SET_RESULTS */;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
-

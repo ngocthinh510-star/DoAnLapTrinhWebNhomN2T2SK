@@ -90,21 +90,16 @@ class TeacherModel
     }
 
     /**
-     * Lưu danh sách điểm của một lớp trong một bài kiểm tra.
-     * Điểm cũ được cập nhật, điểm chưa có thì thêm mới.
+     * Chuẩn hóa và kiểm tra danh sách điểm trước khi lưu.
      */
-    public function saveBatchScores(
-        int $classId,
-        string $examName,
-        array $scores
-    ): void {
+    private function normalizeAndValidateScores(int $classId, string $examName, array $scores): array
+    {
         $examName = trim($examName);
 
         if ($examName === '' || mb_strlen($examName, 'UTF-8') > 100) {
             throw new InvalidArgumentException('Tên bài kiểm tra không hợp lệ.');
         }
 
-        // Kiểm tra học viên thuộc lớp và chuẩn hóa điểm trước khi lưu.
         $students = $this->getStudentsForScoring($classId);
         $studentIds = [];
 
@@ -118,31 +113,27 @@ class TeacherModel
             $id = filter_var($studentId, FILTER_VALIDATE_INT);
 
             if ($id === false || !isset($studentIds[$id])) {
-                throw new InvalidArgumentException(
-                    'Có học viên không thuộc lớp đã chọn.'
-                );
+                throw new InvalidArgumentException('Có học viên không thuộc lớp đã chọn.');
             }
 
-            // Bỏ qua ô điểm trống.
-            if (trim((string) $value) === '') {
+            $raw = str_replace(',', '.', trim((string) $value));
+            if ($raw === '') {
                 continue;
             }
 
-            if (!is_numeric($value)) {
+            if (!is_numeric($raw)) {
                 throw new InvalidArgumentException('Điểm phải là một số.');
             }
 
-            $score = (float) $value;
+            $score = (float) $raw;
 
             if (!is_finite($score) || $score < 0 || $score > 10) {
-                throw new InvalidArgumentException(
-                    'Điểm phải nằm trong khoảng từ 0 đến 10.'
-                );
+                throw new InvalidArgumentException('Điểm phải nằm trong khoảng từ 0 đến 10.');
             }
 
             $validScores[] = [
                 'student_id' => (int) $id,
-                'score' => round($score, 1)
+                'score'      => round($score, 2),
             ];
         }
 
@@ -150,52 +141,41 @@ class TeacherModel
             throw new InvalidArgumentException('Vui lòng nhập ít nhất một điểm.');
         }
 
+        return [$examName, $validScores];
+    }
+
+    /**
+     * Lưu danh sách điểm của một lớp trong một bài kiểm tra (upsert theo student_id + class_id + exam_name).
+     */
+    public function saveBatchScores(int $classId, string $examName, array $scores): void
+    {
+        [$examName, $validScores] = $this->normalizeAndValidateScores($classId, $examName, $scores);
+
         try {
             $this->db->beginTransaction();
 
+            $find = $this->db->prepare(
+                "SELECT id
+                 FROM scores
+                 WHERE student_id = ?
+                   AND class_id = ?
+                   AND exam_name = ?
+                 ORDER BY id DESC
+                 LIMIT 1"
+            );
+            $upd = $this->db->prepare('UPDATE scores SET score = ? WHERE id = ?');
+            $ins = $this->db->prepare(
+                'INSERT INTO scores (student_id, class_id, exam_name, score) VALUES (?, ?, ?, ?)'
+            );
+
             foreach ($validScores as $item) {
-                $find = $this->db->prepare(
-                    "SELECT id
-                     FROM scores
-                     WHERE student_id = ?
-                       AND class_id = ?
-                       AND exam_name = ?
-                     ORDER BY id DESC
-                     LIMIT 1"
-                );
-
-                $find->execute([
-                    $item['student_id'],
-                    $classId,
-                    $examName
-                ]);
-
+                $find->execute([$item['student_id'], $classId, $examName]);
                 $existingId = $find->fetchColumn();
 
                 if ($existingId !== false) {
-                    $save = $this->db->prepare(
-                        "UPDATE scores
-                         SET score = ?
-                         WHERE id = ?"
-                    );
-
-                    $save->execute([
-                        $item['score'],
-                        $existingId
-                    ]);
+                    $upd->execute([$item['score'], $existingId]);
                 } else {
-                    $save = $this->db->prepare(
-                        "INSERT INTO scores
-                         (student_id, class_id, exam_name, score)
-                         VALUES (?, ?, ?, ?)"
-                    );
-
-                    $save->execute([
-                        $item['student_id'],
-                        $classId,
-                        $examName,
-                        $item['score']
-                    ]);
+                    $ins->execute([$item['student_id'], $classId, $examName, $item['score']]);
                 }
             }
 
@@ -204,9 +184,102 @@ class TeacherModel
             if ($this->db->inTransaction()) {
                 $this->db->rollBack();
             }
-
             throw $exception;
         }
+    }
+
+    /**
+     * Mỗi lần bấm Lưu bảng điểm sẽ INSERT thêm 1 bản ghi điểm mới (không ghi đè lịch sử cũ).
+     */
+    public function appendScoreEntry(
+        int $teacherId,
+        int $classId,
+        string $examName,
+        array $scores,
+        array $studentNameMap = []
+    ): void {
+        [$examName, $validScores] = $this->normalizeAndValidateScores($classId, $examName, $scores);
+
+        try {
+            $this->db->beginTransaction();
+
+            $ins = $this->db->prepare(
+                'INSERT INTO scores (student_id, class_id, exam_name, score) VALUES (?, ?, ?, ?)'
+            );
+
+            foreach ($validScores as $item) {
+                $ins->execute([$item['student_id'], $classId, $examName, $item['score']]);
+            }
+
+            $this->db->commit();
+        } catch (Throwable $exception) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $exception;
+        }
+    }
+
+    /**
+     * Lấy danh sách các lần lưu điểm của lớp để xổ ra khi bấm Hiển thị danh sách.
+     */
+    public function getSavedScoreEntries(int $classId, string $examFilter = ''): array
+    {
+        $hasCreatedAt = false;
+        try {
+            $chk = $this->db->query("SHOW COLUMNS FROM scores LIKE 'created_at'");
+            $hasCreatedAt = $chk !== false && (bool) $chk->fetchColumn();
+        } catch (Throwable $e) {
+            $hasCreatedAt = false;
+        }
+
+        $selectCreated = $hasCreatedAt ? 'sc.created_at' : 'NULL AS created_at';
+        $sql = "SELECT sc.id, sc.student_id, u.full_name, sc.exam_name, sc.score, {$selectCreated}
+                FROM scores sc
+                JOIN students s ON s.id = sc.student_id
+                JOIN users u ON u.id = s.user_id
+                WHERE sc.class_id = ?";
+        $params = [$classId];
+
+        $examFilter = trim($examFilter);
+        if ($examFilter !== '') {
+            $sql .= ' AND sc.exam_name LIKE ?';
+            $params[] = '%' . $examFilter . '%';
+        }
+
+        $sql .= ' ORDER BY sc.id DESC';
+
+        $st = $this->db->prepare($sql);
+        $st->execute($params);
+        $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+
+        // Gom theo từng bài kiểm tra (hoặc mỗi đợt lưu nếu có chênh lệch > 5 giây khi có created_at)
+        $entries = [];
+        $indexByKey = [];
+
+        foreach ($rows as $row) {
+            $examName  = (string) ($row['exam_name'] ?? 'Bài kiểm tra');
+            $createdAt = (string) ($row['created_at'] ?? '');
+            $batchKey  = $examName . '|' . ($createdAt !== '' ? substr($createdAt, 0, 16) : 'batch_' . (int) $row['id']);
+
+            if (!isset($indexByKey[$batchKey])) {
+                $indexByKey[$batchKey] = count($entries);
+                $entries[] = [
+                    'exam_name'  => $examName,
+                    'created_at' => $createdAt !== '' ? date('d/m/Y H:i', strtotime($createdAt)) : 'Đã lưu',
+                    'items'      => [],
+                ];
+            }
+
+            $idx = $indexByKey[$batchKey];
+            $entries[$idx]['items'][] = [
+                'student_id' => (int) $row['student_id'],
+                'full_name'  => (string) ($row['full_name'] ?? ''),
+                'score'      => $row['score'],
+            ];
+        }
+
+        return $entries;
     }
 
     /**
@@ -236,8 +309,6 @@ class TeacherModel
         return $result;
     }
 
-
-    // ============ KHỐI ĐIỂM DANH (Khuyên, KY-05, nhánh feat/teacher-attendance) ===========
     // ============ KHỐI ĐIỂM DANH (Khuyên, KY-05, nhánh feat/teacher-attendance) ============
 
     /** Lấy danh sách học viên của lớp kèm trạng thái điểm danh theo ngày/buổi học (Y-m-d). */
@@ -296,5 +367,4 @@ class TeacherModel
             throw $e;
         }
     }
-
 }

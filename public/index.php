@@ -23,7 +23,9 @@ if (file_exists($baseDir . '/app/core/BaseController.php')) {
 if (file_exists($baseDir . '/app/models/UserModel.php')) {
     require_once $baseDir . '/app/models/UserModel.php';
 }
+
 $allowedRoutes = [
+    'home'    => ['index'],
     'auth'    => ['login', 'logout', 'changePassword', 'forgotPassword', 'resetPassword'],
     'admin'   => [
         'index',
@@ -46,11 +48,11 @@ $allowedRoutes = [
     'notification' => ['index', 'send', 'markRead', 'markAllRead'],
 ];
 
-$controllerName = $_GET['controller'] ?? 'auth';
-$actionName = $_GET['action'] ?? 'login';
+$controllerName = $_GET['controller'] ?? 'home';
+$actionName = $_GET['action'] ?? 'index';
 
-$controllerName = is_string($controllerName) ? strtolower(trim($controllerName)) : 'auth';
-$actionName = is_string($actionName) ? trim($actionName) : 'login';
+$controllerName = is_string($controllerName) ? strtolower(trim($controllerName)) : 'home';
+$actionName = is_string($actionName) ? trim($actionName) : 'index';
 
 if (!isset($allowedRoutes[$controllerName]) || !in_array($actionName, $allowedRoutes[$controllerName], true)) {
     http_response_code(404);
@@ -71,10 +73,12 @@ if (!class_exists($controllerClass)) {
     http_response_code(500);
     exit('Class Controller không hợp lệ.');
 }
+
 $controllerRoles = ['admin' => 'admin', 'teacher' => 'teacher', 'student' => 'student', 'parent' => 'parent'];
 if (isset($controllerRoles[$controllerName])) {
     AuthMiddleware::requireRole($controllerRoles[$controllerName]);
 }
+
 $controller = new $controllerClass();
 
 if (!method_exists($controller, $actionName)) {

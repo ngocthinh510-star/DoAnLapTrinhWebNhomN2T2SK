@@ -3,12 +3,6 @@ declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/models/TeacherModel.php';
 
-/**
- * TeacherController: phân hệ Giáo viên.
- * Mỗi người chỉ sửa trong KHỐI của mình (giữa các dòng ====), không sửa khối người khác.
- * Thêm action POST mới (ví dụ saveAttendance) vào khối của mình, rồi thêm tên vào
- * $allowedRoutes['teacher'] trong public/index.php bằng PR nhỏ (chỉ sửa dòng 'teacher').
- */
 class TeacherController extends BaseController
 {
     private TeacherModel $model;
@@ -27,15 +21,22 @@ class TeacherController extends BaseController
         $this->teacherId = $teacherId;
     }
 
-    // Trang chủ giáo viên (logo trong header trỏ vào đây)
     public function index(): void
     {
-        $this->redirect('teacher', 'schedule');
+        $classes   = $this->model->getTeacherClasses($this->teacherId);
+        $schedules = $this->model->getScheduleByTeacher($this->teacherId);
+        $dayNames  = [
+            2 => 'Thứ 2', 3 => 'Thứ 3', 4 => 'Thứ 4',
+            5 => 'Thứ 5', 6 => 'Thứ 6', 7 => 'Thứ 7', 8 => 'Chủ nhật',
+        ];
+
+        $this->render('teacher/index', [
+            'classes'   => $classes,
+            'schedules' => $schedules,
+            'dayNames'  => $dayNames,
+        ]);
     }
 
-    // ============ DÙNG CHUNG (Ngọc, NG-04) - đừng khai báo lại ở khối khác ============
-
-    /** Chặn giáo viên thao tác lớp không phải của mình. */
     private function verifyClassTeacher(int $classId): void
     {
         if (!$this->model->isTeacherOfClass($this->teacherId, $classId)) {
@@ -44,31 +45,17 @@ class TeacherController extends BaseController
         }
     }
 
-    /** Ngày đúng định dạng Y-m-d. */
     private function isValidDate(string $s): bool
     {
         $d = DateTime::createFromFormat('Y-m-d', $s);
         return $d !== false && $d->format('Y-m-d') === $s;
     }
 
-    /** Hiện tạm thông báo cho đến khi người phụ trách viết xong action (xóa dòng gọi hàm này khi làm thật). */
-    private function underConstruction(string $title): void
-    {
-        header('Content-Type: text/html; charset=UTF-8');
-        echo '<p>' . htmlspecialchars($title, ENT_QUOTES, 'UTF-8') . ': chức năng đang được xây dựng.</p>';
-    }
-
-    // ============ KHỐI LỊCH DẠY (Ngọc, NG-05) ============
-
-    // GET index.php?controller=teacher&action=schedule
-    // View: teacher/schedule nhận $schedules (id, class_id, class_name, course_name, day_of_week,
-    // start_time 'HH:MM', end_time 'HH:MM', room) và $dayNames (2..8 => 'Thứ 2'..'Chủ nhật')
     public function schedule(): void
     {
         $schedules = $this->model->getScheduleByTeacher($this->teacherId);
-        $dayNames = [2 => 'Thứ 2', 3 => 'Thứ 3', 4 => 'Thứ 4', 5 => 'Thứ 5', 6 => 'Thứ 6', 7 => 'Thứ 7', 8 => 'Chủ nhật'];
+        $dayNames  = [2 => 'Thứ 2', 3 => 'Thứ 3', 4 => 'Thứ 4', 5 => 'Thứ 5', 6 => 'Thứ 6', 7 => 'Thứ 7', 8 => 'Chủ nhật'];
 
-        // TẠM: chưa có view của Nhi (NG-08) thì hiện bảng đơn giản. Xóa khối if này khi view đã merge.
         if (!is_file(dirname(__DIR__) . '/views/teacher/schedule.php')) {
             $this->scheduleFallback($schedules, $dayNames);
             return;
@@ -77,7 +64,6 @@ class TeacherController extends BaseController
         $this->render('teacher/schedule', ['schedules' => $schedules, 'dayNames' => $dayNames]);
     }
 
-// GET index.php?controller=teacher&action=classes
     public function classes(): void
     {
         $classes   = $this->model->getTeacherClasses($this->teacherId);
@@ -97,7 +83,6 @@ class TeacherController extends BaseController
         ]);
     }
 
-    /** Bảng tạm cho lịch dạy (xóa cùng khối if ở trên khi có view thật). */
     private function scheduleFallback(array $schedules, array $dayNames): void
     {
         $e = static fn ($v): string => htmlspecialchars((string) ($v ?? ''), ENT_QUOTES, 'UTF-8');
@@ -120,135 +105,139 @@ class TeacherController extends BaseController
 
     // ============ KHỐI NHẬP ĐIỂM (Quỳnh Trân, QT-05, nhánh feat/teacher-score) ============
 
-// GET index.php?controller=teacher&action=scores&class_id=1&exam_name=Giua+ky
-public function scores(): void
-{
-    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
-        http_response_code(405);
-        exit('405 - Phương thức không được hỗ trợ.');
+    public function scores(): void
+    {
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
+            http_response_code(405);
+            exit('405 - Phương thức không được hỗ trợ.');
+        }
+
+        $classes = $this->model->getTeacherClasses($this->teacherId);
+
+        $classId = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
+        if ($classId === false || $classId === null) {
+            $classId = filter_input(INPUT_GET, 'class_id', FILTER_VALIDATE_INT);
+        }
+        $classId = ($classId === false || $classId === null) ? 0 : $classId;
+
+        if ($classId <= 0 && !empty($classes)) {
+            $classId = (int) $classes[0]['id'];
+        }
+
+        $examName   = trim((string) ($_GET['exam_name'] ?? ''));
+        $showList   = isset($_GET['show_list']) && (string) $_GET['show_list'] === '1';
+
+        if ($classId > 0) {
+            $this->verifyClassTeacher($classId);
+        }
+
+        $students = ($classId > 0) ? $this->model->getStudentsForScoring($classId) : [];
+
+        $oldScores = [];
+        if ($classId > 0 && $examName !== '' && method_exists($this->model, 'getScoresForScoring')) {
+            $oldScores = $this->model->getScoresForScoring($classId, $examName);
+        }
+
+        foreach ($students as &$student) {
+            $studentId = (int) $student['student_id'];
+            $student['score'] = $oldScores[$studentId] ?? '';
+        }
+        unset($student);
+
+        $savedEntries = [];
+        if ($classId > 0 && method_exists($this->model, 'getSavedScoreEntries')) {
+            $savedEntries = $this->model->getSavedScoreEntries($classId, $showList ? $examName : '');
+        }
+
+        $flash = method_exists($this, 'getFlash') ? $this->getFlash() : null;
+        $flashSuccess = null;
+        $flashError   = null;
+
+        if (is_array($flash)) {
+            if (($flash['type'] ?? '') === 'success') {
+                $flashSuccess = (string) ($flash['message'] ?? '');
+            } elseif (!empty($flash['message'])) {
+                $flashError = (string) $flash['message'];
+            }
+        }
+        if ($flashSuccess === null && !empty($_SESSION['flash_success'])) {
+            $flashSuccess = (string) $_SESSION['flash_success'];
+            unset($_SESSION['flash_success']);
+        }
+        if ($flashError === null && !empty($_SESSION['flash_error'])) {
+            $flashError = (string) $_SESSION['flash_error'];
+            unset($_SESSION['flash_error']);
+        }
+
+        $this->render('teacher/scores', [
+            'classes'         => $classes,
+            'selectedClassId' => $classId,
+            'examName'        => $examName,
+            'students'        => $students,
+            'oldScores'       => $oldScores,
+            'savedEntries'    => $savedEntries,
+            'showList'        => $showList,
+            'flashSuccess'    => $flashSuccess,
+            'flashError'      => $flashError,
+        ]);
     }
 
-    // Lấy danh sách lớp của giáo viên.
-    $classes = $this->model->getTeacherClasses($this->teacherId);
+    public function saveScores(): void
+    {
+        $this->requirePostWithCsrf();
 
-    $classId = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
-    if ($classId === false || $classId === null) {
-    $classId = filter_input(INPUT_GET, 'class_id', FILTER_VALIDATE_INT);
-}
-$classId = ($classId === false || $classId === null) ? 0 : $classId;
+        $classId  = filter_var($_POST['class_id'] ?? null, FILTER_VALIDATE_INT);
+        $examName = trim((string) ($_POST['exam_name'] ?? ''));
+        $scores   = $_POST['scores'] ?? [];
 
-    // Nếu chưa chọn lớp thì mặc định chọn lớp đầu tiên.
-    if ($classId <= 0 && !empty($classes)) {
-        $classId = (int) $classes[0]['id'];
-    }
+        if ($classId === false || $classId === null || $classId <= 0) {
+            http_response_code(400);
+            exit('Mã lớp không hợp lệ.');
+        }
+        $classId = (int) $classId;
 
-    // Nhận tên bài kiểm tra.
-    $examName = trim((string) ($_GET['exam_name'] ?? ''));
+        if ($examName === '') {
+            http_response_code(400);
+            exit('Vui lòng nhập tên bài kiểm tra.');
+        }
+        if (!is_array($scores)) {
+            http_response_code(400);
+            exit('Dữ liệu điểm không hợp lệ.');
+        }
 
-    // Kiểm tra quyền truy cập lớp.
-    if ($classId > 0) {
         $this->verifyClassTeacher($classId);
+
+        $studentNameMap = [];
+        foreach ($this->model->getStudentsForScoring($classId) as $st) {
+            $studentNameMap[(int) $st['student_id']] = (string) ($st['full_name'] ?? '');
+        }
+
+        try {
+            if (method_exists($this->model, 'appendScoreEntry')) {
+                $this->model->appendScoreEntry($this->teacherId, $classId, $examName, $scores, $studentNameMap);
+            } else {
+                $this->model->saveBatchScores($classId, $examName, $scores);
+            }
+
+            $this->setFlash('success', 'Lưu điểm thành công.');
+            $_SESSION['flash_success'] = 'Lưu điểm thành công.';
+        } catch (InvalidArgumentException $e) {
+            $this->setFlash('error', $e->getMessage());
+            $_SESSION['flash_error'] = $e->getMessage();
+        } catch (Throwable $e) {
+            $this->setFlash('error', 'Có lỗi xảy ra khi lưu điểm.');
+            $_SESSION['flash_error'] = 'Có lỗi xảy ra khi lưu điểm.';
+        }
+
+        $this->redirect('teacher', 'scores', [
+            'class_id'  => $classId,
+            'exam_name' => $examName,
+            'show_list' => 1,
+        ]);
     }
 
-    // Lấy danh sách học viên trong lớp.
-    $students = ($classId > 0)
-        ? $this->model->getStudentsForScoring($classId)
-        : [];
-
-    // Lấy điểm đã nhập trước đó.
-    $oldScores = [];
-
-    if ($classId > 0 && $examName !== '') {
-        $oldScores = $this->model->getScoresForScoring(
-            $classId,
-            $examName
-        );
-    }
-
-    // Gắn điểm cũ vào từng học viên.
-    foreach ($students as &$student) {
-        $studentId = (int) $student['student_id'];
-        $student['score'] = $oldScores[$studentId] ?? '';
-    }
-    unset($student);
-
-    // Gửi dữ liệu sang giao diện.
-    $this->render('teacher/scores', [
-        'classes' => $classes,
-        'selectedClassId' => $classId,
-        'examName' => $examName,
-        'students' => $students,
-        'oldScores' => $oldScores,
-        'selectedClassId' => $classId,
-    ]);
-}
-
-
-// POST index.php?controller=teacher&action=saveScores
-public function saveScores(): void
-{
-    // Kiểm tra phương thức POST và CSRF.
-    $this->requirePostWithCsrf();
-
-    // Nhận dữ liệu từ biểu mẫu.
-    $classId = filter_var(
-        $_POST['class_id'] ?? null,
-        FILTER_VALIDATE_INT
-    );
-
-    $examName = trim((string) ($_POST['exam_name'] ?? ''));
-    $scores = $_POST['scores'] ?? [];
-
-    // Kiểm tra mã lớp.
-    if ($classId === false || $classId === null || $classId <= 0) {
-        http_response_code(400);
-        exit('Mã lớp không hợp lệ.');
-    }
-
-    $classId = (int) $classId;
-
-    // Kiểm tra tên bài kiểm tra.
-    if ($examName === '') {
-        http_response_code(400);
-        exit('Vui lòng nhập tên bài kiểm tra.');
-    }
-
-    // Kiểm tra dữ liệu điểm.
-    if (!is_array($scores)) {
-        http_response_code(400);
-        exit('Dữ liệu điểm không hợp lệ.');
-    }
-
-    // Kiểm tra giáo viên có quyền nhập điểm cho lớp này không.
-    $this->verifyClassTeacher($classId);
-
-    try {
-        // Lưu điểm của các học viên.
-        $this->model->saveBatchScores(
-            $classId,
-            $examName,
-            $scores
-        );
-
-        $this->setFlash('success', 'Lưu điểm thành công.');
-
-    } catch (InvalidArgumentException $e) {
-        $this->setFlash('error', $e->getMessage());
-
-    } catch (Throwable $e) {
-        $this->setFlash('error', 'Có lỗi xảy ra khi lưu điểm.');
-    }
-
-    // Quay lại trang nhập điểm sau khi lưu.
-    $this->redirect('teacher', 'scores', [
-        'class_id' => $classId,
-        'exam_name' => $examName
-    ]);
-}
-    // ============ KHỐI ĐIỂM DANH (Khuyên, KY-05, nhánh feat/teacher-attendance) ============
     // ============ KHỐI ĐIỂM DANH (Khuyên, KY-05, nhánh feat/teacher-attendance) ============
 
-    // GET index.php?controller=teacher&action=attendance&class_id=1&date=2026-12-10
     public function attendance(): void
     {
         $classes = $this->model->getTeacherClasses($this->teacherId);
@@ -277,15 +266,14 @@ public function saveScores(): void
         }
 
         $this->render('teacher/attendance', [
-            'classes' => $classes,
+            'classes'         => $classes,
             'selectedClassId' => $classId,
-            'attendanceDate' => $date,
-            'students' => $students,
-            'statuses' => ['present', 'absent', 'late'],
+            'attendanceDate'  => $date,
+            'students'        => $students,
+            'statuses'        => ['present', 'absent', 'late'],
         ]);
     }
 
-    // POST index.php?controller=teacher&action=saveAttendance
     public function saveAttendance(): void
     {
         if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
@@ -293,7 +281,7 @@ public function saveScores(): void
         }
 
         $classId = (int) ($_POST['class_id'] ?? 0);
-        $date = trim((string) ($_POST['attendance_date'] ?? $_POST['date'] ?? ''));
+        $date    = trim((string) ($_POST['attendance_date'] ?? $_POST['date'] ?? ''));
         $records = is_array($_POST['attendance'] ?? null) ? $_POST['attendance'] : [];
 
         if ($classId <= 0 || !$this->isValidDate($date)) {
@@ -307,7 +295,6 @@ public function saveScores(): void
         $this->redirect('teacher', 'attendance', ['class_id' => $classId, 'date' => $date]);
     }
 
-    /** Giao diện tạm khi chưa có view app/views/teacher/attendance.php. */
     private function attendanceFallback(array $classes, int $classId, string $date, array $students): void
     {
         $e = static fn ($v): string => htmlspecialchars((string) ($v ?? ''), ENT_QUOTES, 'UTF-8');
@@ -337,7 +324,7 @@ public function saveScores(): void
         echo '<input type="hidden" name="attendance_date" value="' . $e($date) . '">';
         echo '<table border="1" cellpadding="6"><tr><th>Học viên</th><th>Trạng thái</th><th>Ghi chú</th></tr>';
         foreach ($students as $row) {
-            $sid = (int) $row['student_id'];
+            $sid       = (int) $row['student_id'];
             $curStatus = (string) ($row['status'] ?? 'present');
             echo '<tr><td>' . $e($row['full_name']) . '</td><td><select name="attendance[' . $sid . '][status]">';
             foreach (['present' => 'Có mặt', 'absent' => 'Vắng', 'late' => 'Đi trễ'] as $val => $label) {
@@ -348,5 +335,4 @@ public function saveScores(): void
         }
         echo '</table><br><button type="submit">Lưu điểm danh</button></form>';
     }
-    
 }

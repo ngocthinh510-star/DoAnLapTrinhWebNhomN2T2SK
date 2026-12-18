@@ -1,19 +1,25 @@
 <?php
 declare(strict_types=1);
 
-$statusValue = strtolower(trim((string) ($status ?? '')));
+$status = strtolower(trim((string) ($status ?? $value ?? '')));
 
-if ($statusValue === 'active') {
-    $badgeClass = 'bg-primary-subtle text-primary border border-primary-subtle';
-    $badgeText  = 'Hoạt động (active)';
-} elseif ($statusValue === 'locked') {
-    $badgeClass = 'bg-secondary-subtle text-secondary border border-secondary-subtle';
-    $badgeText  = 'Đã khóa (locked)';
-} else {
-    $badgeClass = 'bg-light text-muted border';
-    $badgeText  = $statusValue !== '' ? $statusValue : 'Không rõ';
-}
+$map = [
+    'active'    => ['Hoạt động', 'student-status is-success'],
+    'enabled'   => ['Hoạt động', 'student-status is-success'],
+    'paid'      => ['Đã nộp', 'student-status is-success'],
+    'present'   => ['Có mặt', 'student-status is-success'],
+    'pending'   => ['Chờ xử lý', 'student-status is-warning'],
+    'unpaid'    => ['Chưa nộp', 'student-status is-warning'],
+    'late'      => ['Đi muộn', 'student-status is-warning'],
+    'inactive'  => ['Ngừng hoạt động', 'student-status is-danger'],
+    'disabled'  => ['Đã khóa', 'student-status is-danger'],
+    'absent'    => ['Vắng', 'student-status is-danger'],
+    'cancelled' => ['Đã hủy', 'student-status is-danger'],
+];
+
+[$label, $class] = $map[$status] ?? [
+    $status !== '' ? ucfirst($status) : '—',
+    'student-status',
+];
 ?>
-<span class="badge rounded-pill px-2 py-1 <?= htmlspecialchars($badgeClass, ENT_QUOTES, 'UTF-8') ?>">
-    <?= htmlspecialchars($badgeText, ENT_QUOTES, 'UTF-8') ?>
-</span>
+<span class="<?= htmlspecialchars($class, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($label, ENT_QUOTES, 'UTF-8') ?></span>

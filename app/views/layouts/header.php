@@ -15,7 +15,7 @@ if (defined('BASE_URL')) {
     $baseUrl = rtrim((string) $baseUrl, '/') . '/';
 }
 
-// Đọc cấu hình chung & ngôn ngữ từ bảng system_settings (có try/catch an toàn)
+// Đọc cấu hình chung & ngôn ngữ từ bảng system_settings
 $sysSettings = [];
 try {
     global $pdo;
@@ -36,10 +36,10 @@ try {
         }
     }
 } catch (Throwable $e) {
-    // Giữ nguyên mặc định nếu chưa có bảng system_settings hoặc lỗi DB
+    // Giữ nguyên mặc định nếu lỗi DB
 }
 
-$appLang     = (($sysSettings['language'] ?? 'vi') === 'en') ? 'en' : 'vi';
+$appLang = (($sysSettings['language'] ?? 'vi') === 'en') ? 'en' : 'vi';
 $appTimezone = $sysSettings['timezone'] ?? 'Asia/Ho_Chi_Minh';
 if ($appTimezone !== '' && in_array($appTimezone, timezone_identifiers_list(), true)) {
     date_default_timezone_set($appTimezone);
@@ -71,16 +71,16 @@ $roleLabels = $appLang === 'en'
     ];
 $roleLabel = $roleLabels[$role] ?? ($appLang === 'en' ? 'Member' : 'Thành viên');
 
-$txtBrandSub      = $appLang === 'en' ? 'English Center' : 'Trung tâm tiếng Anh';
-$txtNotif         = $appLang === 'en' ? 'Notifications' : 'Thông báo khẩn';
-$txtLogout        = $appLang === 'en' ? 'Logout' : 'Đăng xuất';
-$txtChangePass    = $appLang === 'en' ? 'Change password' : 'Cập nhật mật khẩu';
+$isPortal    = in_array($role, ['student', 'parent', 'teacher', 'admin'], true);
+$txtBrandSub = $appLang === 'en' ? 'English Center' : 'Trung tâm tiếng Anh';
+$txtNotif    = $appLang === 'en' ? 'Notifications' : 'Thông báo khẩn';
+$txtLogout   = $appLang === 'en' ? 'Logout' : 'Đăng xuất';
+$txtMenu     = $appLang === 'en' ? 'Menu' : 'Menu';
 
-$homeHref             = $baseUrl . 'index.php?controller=' . ($role !== '' ? urlencode($role) : 'auth') . '&action=' . ($role !== '' ? 'index' : 'login');
-$csrfField            = class_exists('CsrfMiddleware') && method_exists('CsrfMiddleware', 'field')
+$homeHref  = $baseUrl . 'index.php?controller=' . ($role !== '' ? urlencode($role) : 'auth') . '&action=' . ($role !== '' ? 'index' : 'login');
+$csrfField = class_exists('CsrfMiddleware') && method_exists('CsrfMiddleware', 'field')
     ? CsrfMiddleware::field()
     : '<input type="hidden" name="csrf_token" value="' . htmlspecialchars((string) ($_SESSION['csrf_token'] ?? ''), ENT_QUOTES, 'UTF-8') . '">';
-$isChangePasswordPage = (($_GET['controller'] ?? '') === 'auth' && ($_GET['action'] ?? '') === 'changePassword');
 ?>
 <!DOCTYPE html>
 <html lang="<?= $appLang ?>">
@@ -89,8 +89,9 @@ $isChangePasswordPage = (($_GET['controller'] ?? '') === 'auth' && ($_GET['actio
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= htmlspecialchars($pageTitle, ENT_QUOTES, 'UTF-8') ?></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <?php if ($role === 'student'): ?>
+    <?php if ($isPortal): ?>
     <link rel="stylesheet" href="<?= htmlspecialchars($baseUrl . 'assets/css/student.css', ENT_QUOTES, 'UTF-8') ?>">
+    <link rel="stylesheet" href="<?= htmlspecialchars($baseUrl . 'assets/css/student-icon-fix.css', ENT_QUOTES, 'UTF-8') ?>">
     <?php endif; ?>
     <style>
         :root {
@@ -143,18 +144,42 @@ $isChangePasswordPage = (($_GET['controller'] ?? '') === 'auth' && ($_GET['actio
             border: 1px solid var(--border-subtle);
             border-radius: 12px;
         }
+        .student-portal .nav-tabs .nav-link {
+            color: #5b6b5f;
+            border-color: transparent;
+        }
+        .student-portal .nav-tabs .nav-link:hover {
+            color: #1e3529;
+            border-color: #dce4da;
+            background: #f2f5f0;
+        }
+        .student-portal .nav-tabs .nav-link.active {
+            color: #1e3529;
+            background: #fff;
+            border-color: #dfe6dc #dfe6dc #fff;
+            font-weight: 700;
+        }
+        .student-portal .btn-outline-primary {
+            --bs-btn-color: #2d4f3e;
+            --bs-btn-border-color: #2d4f3e;
+            --bs-btn-hover-bg: #2d4f3e;
+            --bs-btn-hover-border-color: #2d4f3e;
+            --bs-btn-hover-color: #fff;
+            --bs-btn-active-bg: #1e3529;
+            --bs-btn-active-border-color: #1e3529;
+        }
     </style>
 </head>
-<body class="d-flex flex-column min-vh-100 <?= $role === 'student' ? 'student-portal' : '' ?>">
+<body class="d-flex flex-column min-vh-100 <?= $isPortal ? 'student-portal' : '' ?>">
 <header class="app-topbar sticky-top d-flex align-items-center px-3 px-lg-4">
     <div class="d-flex align-items-center gap-2">
         <?php if ($role !== ''): ?>
             <button class="btn btn-outline-primary btn-sm d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#mobileSidebar" aria-controls="mobileSidebar">
-                Menu
+                <?= htmlspecialchars($txtMenu, ENT_QUOTES, 'UTF-8') ?>
             </button>
         <?php endif; ?>
         <a href="<?= htmlspecialchars($homeHref, ENT_QUOTES, 'UTF-8') ?>" class="text-decoration-none d-flex align-items-center gap-2 student-brand-link">
-            <?php if ($role === 'student'): ?>
+            <?php if ($isPortal): ?>
                 <span class="student-brand-mark" aria-hidden="true">
                     <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                         <path d="M3.5 5.8C6.6 4.7 9.5 5.2 12 7.1V20c-2.5-1.9-5.4-2.4-8.5-1.3V5.8Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
@@ -186,14 +211,13 @@ $isChangePasswordPage = (($_GET['controller'] ?? '') === 'auth' && ($_GET['actio
                         $notifModel = new NotificationModel($notifConn);
                         $unreadNotifCount = $notifModel->getUnreadCount($notifUserId);
                     } catch (Throwable $e) {
-                        $unreadNotifCount = 0; // Tránh sập giao diện nếu chưa tạo bảng notifications
+                        $unreadNotifCount = 0;
                     }
                 }
             }
         }
         ?>
-        <div class="ms-auto d-flex align-items-center gap-2 gap-md-3 flex-nowrap">
-            <!-- Chuông thông báo khẩn -->
+        <div class="ms-auto d-flex align-items-center gap-3">
             <a href="<?= htmlspecialchars($baseUrl . 'index.php?controller=notification&action=index', ENT_QUOTES, 'UTF-8') ?>"
                class="btn btn-sm btn-light border position-relative d-flex align-items-center justify-content-center"
                style="width: 36px; height: 36px;"
@@ -214,13 +238,8 @@ $isChangePasswordPage = (($_GET['controller'] ?? '') === 'auth' && ($_GET['actio
 
             <form method="POST" action="<?= htmlspecialchars($baseUrl . 'index.php?controller=auth&action=logout', ENT_QUOTES, 'UTF-8') ?>" class="m-0">
                 <?= $csrfField ?>
-                <button type="submit" class="btn btn-sm btn-outline-secondary text-nowrap"><?= htmlspecialchars($txtLogout, ENT_QUOTES, 'UTF-8') ?></button>
+                <button type="submit" class="btn btn-sm btn-outline-secondary"><?= htmlspecialchars($txtLogout, ENT_QUOTES, 'UTF-8') ?></button>
             </form>
-
-            <a href="<?= htmlspecialchars($baseUrl . 'index.php?controller=auth&action=changePassword', ENT_QUOTES, 'UTF-8') ?>"
-               class="btn btn-sm text-nowrap <?= $isChangePasswordPage ? 'btn-primary' : 'btn-outline-primary' ?>">
-                <?= htmlspecialchars($txtChangePass, ENT_QUOTES, 'UTF-8') ?>
-            </a>
         </div>
     <?php endif; ?>
 </header>

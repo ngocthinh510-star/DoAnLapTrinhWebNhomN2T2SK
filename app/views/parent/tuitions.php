@@ -1,91 +1,128 @@
 <?php
 declare(strict_types=1);
 
-$e           = static fn ($v): string => htmlspecialchars((string) ($v ?? ''), ENT_QUOTES, 'UTF-8');
-$studentName = (string) ($student['full_name'] ?? '');
-$tuitions    = isset($tuitions) && is_array($tuitions) ? $tuitions : [];
+$e = static fn ($value): string => htmlspecialchars((string) ($value ?? ''), ENT_QUOTES, 'UTF-8');
+$baseUrl = isset($baseUrl) && is_string($baseUrl) && $baseUrl !== ''
+    ? rtrim($baseUrl, '/') . '/'
+    : (defined('BASE_URL') ? rtrim((string) BASE_URL, '/') . '/' : '');
 
-$formatDate = static function ($value, string $fallback = '—'): string {
-    $raw = trim((string) ($value ?? ''));
-    if ($raw === '' || $raw === '—') {
-        return $fallback;
+$student = is_array($student ?? null) ? $student : [];
+$tuitions = is_array($tuitions ?? null) ? $tuitions : [];
+$studentName = (string) ($student['full_name'] ?? 'Học viên');
+
+$totalAmount = 0.0;
+$paidAmount = 0.0;
+foreach ($tuitions as $t) {
+    $amt = (float) ($t['amount'] ?? 0);
+    $totalAmount += $amt;
+    $paidDate = $t['paid_date'] ?? $t['payment_date'] ?? $t['paid_at'] ?? null;
+    $status = strtolower((string) ($t['status'] ?? ''));
+    if ((!empty($paidDate) && $paidDate !== '0000-00-00') || $status === 'paid') {
+        $paidAmount += $amt;
     }
-    $ts = strtotime($raw);
-    return $ts !== false ? date('d/m/Y', $ts) : $raw;
+}
+$unpaidAmount = max(0.0, $totalAmount - $paidAmount);
+$fmtDate = static function ($d): string {
+    $s = (string) ($d ?? '');
+    if ($s === '' || $s === '0000-00-00') {
+        return '—';
+    }
+    $ts = strtotime($s);
+    return $ts !== false ? date('d/m/Y', $ts) : $s;
 };
 ?>
 
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+<div class="student-page-heading d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
     <div>
-        <h4 class="fw-bold mb-1">
-            Học phí khóa học<?= $studentName !== '' ? ' - ' . $e($studentName) : '' ?>
-        </h4>
-        <p class="text-secondary small mb-0">
-            Thông tin học phí các khóa học đã đăng ký
-        </p>
+        <div class="student-eyebrow mb-2">THEO DÕI HỌC TẬP</div>
+        <h1 class="student-title mb-1">Học phí khóa học</h1>
+        <p class="student-subtitle mb-0">Học viên: <strong><?= $e($studentName) ?></strong></p>
+    </div>
+    <div class="d-flex align-items-center gap-2">
+        <span class="student-meta-pill"><?= count($tuitions) ?> khoản học phí</span>
+        <a class="btn btn-sm btn-outline-secondary"
+           href="<?= $e($baseUrl . 'index.php?controller=parent&action=index') ?>">
+            Quay lại tổng quan
+        </a>
     </div>
 </div>
 
-<?php if (!empty($flash) && is_array($flash)): ?>
-    <?php
-    $flashType = in_array($flash['type'] ?? '', ['success', 'danger', 'warning', 'info'], true)
-        ? $flash['type']
-        : 'info';
-    ?>
-    <div class="alert alert-<?= $e($flashType) ?> alert-dismissible fade show" role="alert">
-        <?= $e($flash['message'] ?? '') ?>
-        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
+<div class="row g-3 mb-4">
+    <div class="col-12 col-md-4">
+        <div class="student-stat h-100">
+            <div class="student-stat-label mb-2">Tổng học phí</div>
+            <div class="student-stat-value"><?= number_format($totalAmount, 0, ',', '.') ?> đ</div>
+            <div class="small text-secondary mt-1">Tất cả khóa học đã đăng ký</div>
+        </div>
     </div>
-<?php endif; ?>
+    <div class="col-12 col-md-4">
+        <div class="student-stat h-100">
+            <div class="student-stat-label mb-2">Đã thanh toán</div>
+            <div class="student-stat-value text-success"><?= number_format($paidAmount, 0, ',', '.') ?> đ</div>
+            <div class="small text-secondary mt-1">Đã ghi nhận ngày nộp</div>
+        </div>
+    </div>
+    <div class="col-12 col-md-4">
+        <div class="student-stat h-100">
+            <div class="student-stat-label mb-2">Còn chưa đóng</div>
+            <div class="student-stat-value <?= $unpaidAmount > 0 ? 'text-danger' : 'text-success' ?>">
+                <?= number_format($unpaidAmount, 0, ',', '.') ?> đ
+            </div>
+            <div class="small text-secondary mt-1"><?= $unpaidAmount > 0 ? 'Cần hoàn tất thanh toán' : 'Đã hoàn thành học phí' ?></div>
+        </div>
+    </div>
+</div>
 
-<div class="card-clean p-3 p-lg-4">
+<section class="card-clean p-3 p-lg-4">
+    <div class="mb-3">
+        <h2 class="student-section-title mb-0">Thông tin học phí các khóa học đã đăng ký</h2>
+        <div class="small text-secondary">Tra cứu số tiền, thời gian học và ngày nộp học phí</div>
+    </div>
+
     <?php if ($tuitions === []): ?>
-        <div class="text-center py-5 text-secondary">
-            <p class="fw-semibold mb-1">Chưa có thông tin học phí khóa học.</p>
+        <div class="empty-state">
+            <div class="fw-semibold mb-1">Chưa có dữ liệu học phí</div>
+            <div class="small">Hiện chưa có khoản học phí nào được ghi nhận cho học viên này.</div>
         </div>
     <?php else: ?>
         <div class="table-responsive">
             <table class="table table-hover align-middle mb-0">
-                <thead class="table-light">
+                <thead>
                     <tr>
-                        <th>STT</th>
-                        <th>Tên khóa học</th>
-                        <th>Ngày bắt đầu</th>
-                        <th>Ngày kết thúc</th>
-                        <th>Số tiền</th>
-                        <th>Ngày nộp</th>
+                        <th scope="col">STT</th>
+                        <th scope="col">Tên khóa học</th>
+                        <th scope="col">Ngày bắt đầu</th>
+                        <th scope="col">Ngày kết thúc</th>
+                        <th scope="col" class="text-end">Số tiền</th>
+                        <th scope="col">Ngày nộp</th>
+                        <th scope="col">Trạng thái</th>
                     </tr>
                 </thead>
                 <tbody>
-                    <?php foreach ($tuitions as $index => $row): ?>
+                    <?php foreach ($tuitions as $i => $row): ?>
                         <?php
-                        $courseName = trim((string) ($row['course_name'] ?? ($row['course_names'] ?? '')));
-                        if ($courseName === '') {
-                            $courseName = 'Khóa tiếng Anh cơ bản';
-                        }
-
-                        $startDateStr = $formatDate($row['start_date'] ?? '2026-12-01', '01/12/2026');
-                        $endDateStr   = $formatDate($row['end_date'] ?? '2027-03-01', '01/03/2027');
-
-                        $amountRaw = $row['amount'] ?? 4000000;
-                        $amountStr = is_numeric($amountRaw)
-                            ? number_format((float) $amountRaw, 0, ',', '.') . ' đ'
-                            : (string) $amountRaw;
-
-                        $paymentDateRaw = $row['payment_date'] ?? ($row['paid_date'] ?? '2026-11-25');
-                        $paymentDateStr = $formatDate($paymentDateRaw, '25/11/2026');
+                        $paidDate = $row['paid_date'] ?? $row['payment_date'] ?? $row['paid_at'] ?? null;
+                        $status = strtolower((string) ($row['status'] ?? ''));
+                        $isPaid = (!empty($paidDate) && $paidDate !== '0000-00-00') || $status === 'paid';
                         ?>
                         <tr>
-                            <td><?= $index + 1 ?></td>
-                            <td class="fw-semibold"><?= $e($courseName) ?></td>
-                            <td><?= $e($startDateStr) ?></td>
-                            <td><?= $e($endDateStr) ?></td>
-                            <td class="fw-semibold text-dark"><?= $e($amountStr) ?></td>
-                            <td><?= $e($paymentDateStr) ?></td>
+                            <td><?= $i + 1 ?></td>
+                            <td class="fw-semibold"><?= $e($row['course_name'] ?? '—') ?></td>
+                            <td class="text-nowrap"><?= $e($fmtDate($row['start_date'] ?? '')) ?></td>
+                            <td class="text-nowrap"><?= $e($fmtDate($row['end_date'] ?? '')) ?></td>
+                            <td class="text-end text-nowrap fw-semibold"><?= number_format((float) ($row['amount'] ?? 0), 0, ',', '.') ?> đ</td>
+                            <td class="text-nowrap"><?= $e($fmtDate($paidDate)) ?></td>
+                            <td>
+                                <?php if ($isPaid): ?>
+                                    <span class="student-status is-success">Đã nộp</span>
+                                <?php else: ?>
+                                    <span class="student-status is-warning">Chưa nộp</span>
+                                <?php endif; ?>
+                            </td>
                         </tr>
                     <?php endforeach; ?>
                 </tbody>
             </table>
         </div>
     <?php endif; ?>
-</div>
+</section>

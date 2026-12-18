@@ -105,7 +105,73 @@ $loginLabel = $isLoggedIn ? 'Vào hệ thống' : 'Đăng nhập';
 </div></div></section>
 <section class="section programs" id="programs"><div class="container program-layout"><div class="reveal"><span class="eyebrow" style="color:var(--gold)">Chương trình đào tạo</span><h2 class="heading">Một nền tảng tốt.<br>Nhiều cánh cửa mở ra.</h2><p class="lead">Nội dung học được định hướng theo độ tuổi, trình độ đầu vào và mục tiêu cá nhân – từ giao tiếp đời sống đến học tập và phát triển nghề nghiệp.</p><a class="btn btn-green" href="#contact">Nhận tư vấn lộ trình <i class="bi bi-arrow-right"></i></a></div><div class="program-list reveal"><div class="program-item"><i class="bi bi-stars"></i><b>English Discovery</b><small>Khơi gợi hứng thú và làm quen tiếng Anh cho trẻ em.</small></div><div class="program-item"><i class="bi bi-chat-square-heart"></i><b>English Communication</b><small>Phát triển phản xạ và khả năng giao tiếp trong tình huống thực tế.</small></div><div class="program-item"><i class="bi bi-journal-check"></i><b>English Foundation</b><small>Củng cố từ vựng, ngữ pháp và các kỹ năng ngôn ngữ cốt lõi.</small></div><div class="program-item"><i class="bi bi-bullseye"></i><b>English Achievement</b><small>Phát triển tiếng Anh theo mục tiêu học tập, chứng chỉ hoặc công việc.</small></div></div></div></section>
 <section class="section" id="method"><div class="container teacher-grid"><div class="teacher-photo reveal"><img src="https://prcdn.freetls.fastly.net/release_image/28894/412/28894-412-90c7302a4bed148dd4516d39aa6ccb11-650x434.jpg?auto=webp&fit=bounds&format=jpeg&height=480&width=720" alt="Giáo viên đồng hành cùng người học trong hoạt động tiếng Anh" loading="lazy"><div class="teacher-caption"><small>ACTIVE LEARNING · REAL PRACTICE</small><b>Học chủ động.<br>Giao tiếp tự tin.</b></div></div><div class="reveal"><span class="eyebrow">Phương pháp giảng dạy</span><h2 class="heading">Để mỗi giờ học đều tạo nên một bước tiến.</h2><p class="lead">Học ngôn ngữ cần mục tiêu rõ ràng, môi trường khuyến khích tương tác và phản hồi phù hợp với từng người học.</p><div class="method-steps"><div class="method-step"><span class="step-n">01</span><div><b>Khám phá năng lực</b><p>Tìm hiểu trình độ, điểm mạnh và nhu cầu học tập ban đầu.</p></div></div><div class="method-step"><span class="step-n">02</span><div><b>Định hướng lộ trình</b><p>Lựa chọn nội dung và hoạt động phù hợp với trình độ, độ tuổi và mục tiêu.</p></div></div><div class="method-step"><span class="step-n">03</span><div><b>Học qua tương tác</b><p>Khuyến khích trao đổi, hợp tác và vận dụng tiếng Anh thường xuyên.</p></div></div><div class="method-step"><span class="step-n">04</span><div><b>Phản hồi và phát triển</b><p>Ghi nhận tiến bộ, xác định nội dung cần cải thiện và điều chỉnh.</p></div></div></div></div></div></section>
-<section class="cta" id="contact"><div class="container"><div class="cta-box"><div class="cta-copy reveal"><span class="eyebrow">Bắt đầu hành trình tiếng Anh</span><h2>Cùng bạn xây dựng nền tảng cho tương lai.</h2><p>Để lại thông tin để THỦ KHOA có thể trao đổi về độ tuổi, nhu cầu và định hướng học tiếng Anh phù hợp với bạn.</p><p><i class="bi bi-shield-check"></i> Thông tin được sử dụng cho mục đích liên hệ tư vấn.</p></div><form class="form-card reveal" id="consultForm" novalidate><h3>Đăng ký tư vấn chương trình</h3><div class="field"><label for="parentName">Họ và tên phụ huynh / học viên *</label><input id="parentName" name="parentName" required autocomplete="name" placeholder="Nhập họ và tên"></div><div class="field"><label for="phone">Số điện thoại liên hệ *</label><input id="phone" name="phone" type="tel" required inputmode="tel" pattern="[0-9+(). -]{9,16}" placeholder="Ví dụ: 09xx xxx xxx"></div><div class="field"><label for="grade">Bạn thuộc nhóm người học nào?</label><select id="grade" name="grade"><option value="">Chọn nhóm phù hợp</option><option>Trẻ em / thiếu nhi</option><option>Học sinh THCS – THPT</option><option>Sinh viên</option><option>Người đi làm</option><option>Khác / cần tư vấn thêm</option></select></div><div class="field"><label for="need">Nhu cầu quan tâm</label><select id="need" name="need"><option>Chưa xác định – cần tư vấn</option><option>Tiếng Anh nền tảng</option><option>Tiếng Anh giao tiếp</option><option>Tiếng Anh theo mục tiêu học tập / công việc</option></select></div><button class="btn btn-green" type="submit" style="width:100%">Gửi yêu cầu tư vấn <i class="bi bi-arrow-right"></i></button><div class="form-note">Bản xem trước giao diện: thông tin chưa được gửi hoặc lưu. Cần kết nối máy chủ để tiếp nhận đăng ký.</div><div id="formMessage" role="status" aria-live="polite" class="form-note"></div></form></div></div></section>
+<section class="cta" id="contact"><div class="container"><div class="cta-box"><div class="cta-copy reveal"><span class="eyebrow">Bắt đầu hành trình tiếng Anh</span><h2>Cùng bạn xây dựng nền tảng cho tương lai.</h2><p>Để lại thông tin để THỦ KHOA có thể trao đổi về độ tuổi, nhu cầu và định hướng học tiếng Anh phù hợp với bạn.</p><p><i class="bi bi-shield-check"></i> Thông tin được sử dụng cho mục đích liên hệ tư vấn.</p></div>
+<form class="form-card reveal" id="consultForm" novalidate>
+    <h3>Đăng ký tư vấn chương trình</h3>
+
+    <div class="field">
+        <label for="parentName">Họ và tên phụ huynh / học viên *</label>
+        <input
+            id="parentName"
+            name="parentName"
+            type="text"
+            required
+            autocomplete="name"
+            placeholder="Nhập họ và tên"
+            maxlength="100"
+        >
+        <small id="nameError" class="form-note"></small>
+    </div>
+
+    <div class="field">
+        <label for="phone">Số điện thoại liên hệ *</label>
+        <input
+            id="phone"
+            name="phone"
+            type="tel"
+            required
+            inputmode="numeric"
+            pattern="0[0-9]{9}"
+            maxlength="10"
+            placeholder="Ví dụ: 0912345678"
+        >
+        <small id="phoneError" class="form-note"></small>
+    </div>
+
+    <div class="field">
+        <label for="grade">Bạn thuộc nhóm người học nào?</label>
+        <select id="grade" name="grade">
+            <option value="">Chọn nhóm phù hợp</option>
+            <option>Trẻ em / thiếu nhi</option>
+            <option>Học sinh THCS – THPT</option>
+            <option>Sinh viên</option>
+            <option>Người đi làm</option>
+            <option>Khác / cần tư vấn thêm</option>
+        </select>
+    </div>
+
+    <div class="field">
+        <label for="need">Nhu cầu quan tâm</label>
+        <select id="need" name="need">
+            <option>Chưa xác định – cần tư vấn</option>
+            <option>Tiếng Anh nền tảng</option>
+            <option>Tiếng Anh giao tiếp</option>
+            <option>Tiếng Anh theo mục tiêu học tập / công việc</option>
+        </select>
+    </div>
+
+    <button class="btn btn-green" type="submit" style="width:100%">
+        Gửi yêu cầu tư vấn <i class="bi bi-arrow-right"></i>
+    </button>
+
+    <div class="form-note">
+        Bản xem trước giao diện: thông tin chưa được gửi hoặc lưu.
+        Cần kết nối máy chủ để tiếp nhận đăng ký.
+    </div>
+
+    <div id="formMessage" role="status" aria-live="polite" class="form-note"></div>
+</form>
+</div></div></section>
 </main>
 <footer class="footer"><div class="container"><div class="footer-grid"><div><a class="brand" href="#home"><span class="brand-mark"><i class="bi bi-book-half"></i></span><span class="brand-word">THỦ KHOA<small>ENGLISH EDUCATION</small></span></a><p style="max-width:330px;margin-top:18px">Trung tâm Ngoại ngữ THỦ KHOA – đồng hành cùng người học ở mọi độ tuổi trên hành trình phát triển năng lực tiếng Anh.</p><p><i class="bi bi-geo-alt" style="color:var(--gold)"></i> Đà Nẵng, Việt Nam</p></div><div><h4>Khám phá</h4><p><a href="#about">Về THỦ KHOA</a></p><p><a href="#pathways">Đối tượng học viên</a></p><p><a href="#method">Phương pháp</a></p></div><div><h4>Chương trình</h4><p><a href="#programs">Tiếng Anh nền tảng</a></p><p><a href="#programs">Tiếng Anh giao tiếp</a></p><p><a href="#contact">Tư vấn lộ trình</a></p></div><div><h4>Cổng thành viên</h4><p>Dành cho học viên và giáo viên đang tham gia chương trình tại trung tâm.</p><a class="btn footer-login" href="<?= htmlspecialchars($loginUrl, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($loginLabel, ENT_QUOTES, 'UTF-8') ?> <i class="bi bi-box-arrow-in-right"></i></a></div></div><div class="footer-bottom"><span>© 2026 Trung tâm Ngoại ngữ THỦ KHOA.</span><span>Vững nền tảng · Tự tin hội nhập</span></div></div></footer>
 <button class="backtop" id="backTop" aria-label="Lên đầu trang"><i class="bi bi-arrow-up"></i></button>
@@ -115,7 +181,88 @@ toggle.addEventListener('click',()=>{links.classList.toggle('open');toggle.inner
 links.querySelectorAll('a').forEach(a=>a.addEventListener('click',()=>{links.classList.remove('open');toggle.innerHTML='<i class="bi bi-list"></i>'}));
 function scrollUI(){nav.classList.toggle('scrolled',scrollY>15);back.classList.toggle('show',scrollY>450)}addEventListener('scroll',scrollUI,{passive:true});scrollUI();back.addEventListener('click',()=>scrollTo({top:0,behavior:'smooth'}));
 if('IntersectionObserver'in window){const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('visible');io.unobserve(e.target)}}),{threshold:.12});document.querySelectorAll('.reveal').forEach(el=>io.observe(el))}else document.querySelectorAll('.reveal').forEach(el=>el.classList.add('visible'));
-const consultForm=document.getElementById('consultForm'),formMessage=document.getElementById('formMessage');consultForm.addEventListener('input',()=>{formMessage.textContent='';});consultForm.addEventListener('change',()=>{formMessage.textContent='';});consultForm.addEventListener('submit',e=>{e.preventDefault();if(!consultForm.checkValidity()){consultForm.reportValidity();formMessage.textContent='Vui lòng kiểm tra họ tên và số điện thoại trước khi gửi.';formMessage.style.color='#a34e3c';return}formMessage.textContent='Thông tin đã được kiểm tra hợp lệ. Đây là bản demo, chưa gửi đến máy chủ.';formMessage.style.color='#42684a'});
+
+const consultForm = document.getElementById('consultForm');
+const formMessage = document.getElementById('formMessage');
+
+const nameInput = document.getElementById('parentName');
+const phoneInput = document.getElementById('phone');
+
+const nameError = document.getElementById('nameError');
+const phoneError = document.getElementById('phoneError');
+
+// Không tự động thay đổi nội dung khi đang gõ họ tên.
+// Việc lọc ký tự trong sự kiện input có thể làm gián đoạn UniKey/EVKey
+// khi bộ gõ đang ghép các ký tự tiếng Việt (ví dụ: HUỲNH).
+nameInput.addEventListener('input', function () {
+    nameError.textContent = '';
+    formMessage.textContent = '';
+});
+
+// Chỉ cho phép nhập số từ 0 đến 9, tối đa 10 số
+phoneInput.addEventListener('input', function () {
+    this.value = this.value.replace(/[^0-9]/g, '').slice(0, 10);
+
+    phoneError.textContent = '';
+    formMessage.textContent = '';
+});
+
+// Xóa thông báo lỗi khi người dùng thay đổi lựa chọn
+consultForm.addEventListener('change', function () {
+    formMessage.textContent = '';
+});
+
+// Kiểm tra dữ liệu khi gửi form
+consultForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+
+    let isValid = true;
+
+    const name = nameInput.value.trim();
+    const phone = phoneInput.value.trim();
+
+    nameError.textContent = '';
+    phoneError.textContent = '';
+    formMessage.textContent = '';
+
+    // Kiểm tra họ tên
+    const namePattern = /^[\p{L}\p{M}]+(?:\s+[\p{L}\p{M}]+)*$/u;
+
+    if (name === '') {
+        nameError.textContent = 'Vui lòng nhập họ và tên.';
+        nameError.style.color = '#a34e3c';
+        isValid = false;
+    } else if (!namePattern.test(name)) {
+        nameError.textContent =
+            'Họ tên chỉ được chứa chữ cái và khoảng trắng.';
+        nameError.style.color = '#a34e3c';
+        isValid = false;
+    }
+
+    // Kiểm tra số điện thoại
+    const phonePattern = /^0[0-9]{9}$/;
+
+    if (phone === '') {
+        phoneError.textContent = 'Vui lòng nhập số điện thoại.';
+        phoneError.style.color = '#a34e3c';
+        isValid = false;
+    } else if (!phonePattern.test(phone)) {
+        phoneError.textContent =
+            'Số điện thoại phải có đúng 10 chữ số và bắt đầu bằng số 0.';
+        phoneError.style.color = '#a34e3c';
+        isValid = false;
+    }
+
+    if (!isValid) {
+        return;
+    }
+
+    formMessage.textContent =
+        'Thông tin đã được kiểm tra hợp lệ. Đây là bản demo, chưa gửi đến máy chủ.';
+
+    formMessage.style.color = '#42684a';
+});
+
 // Keep a graceful visual fallback if a remote photo is unavailable.
 document.querySelectorAll('img').forEach(img=>{img.addEventListener('error',()=>{img.style.display='none';img.parentElement.classList.add('image-fallback')},{once:true});});
 </script>

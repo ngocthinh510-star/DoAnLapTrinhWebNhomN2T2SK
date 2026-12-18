@@ -33,8 +33,14 @@ class AdminController extends BaseController
     /** GET: Trang tổng quan Admin */
     public function index(): void
     {
+        $flashSuccess = $_SESSION['flash_success'] ?? null;
+        $flashError   = $_SESSION['flash_error'] ?? null;
+        unset($_SESSION['flash_success'], $_SESSION['flash_error']);
+
         $this->render('admin/index', [
-            'stats' => $this->model->getDashboardStats(),
+            'stats'        => $this->model->getDashboardStats(),
+            'flashSuccess' => $flashSuccess,
+            'flashError'   => $flashError,
         ]);
     }
 

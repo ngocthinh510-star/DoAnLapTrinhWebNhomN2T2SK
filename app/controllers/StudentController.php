@@ -34,8 +34,18 @@ class StudentController extends BaseController
     // Trang chủ học viên.
     public function index(): void
     {
-        $this->redirect('student', 'schedule');
+
+        $schedules   = $this->model->getScheduleByStudent($this->studentId);
+        $scores      = $this->model->getScoresByStudent($this->studentId);
+        $attendances = $this->model->getAttendanceByStudent($this->studentId);
+
+        $this->render('student/dashboard', [
+            'schedules'   => $schedules,
+            'scores'      => $scores,
+            'attendances' => $attendances,
+        ]);
     }
+
 
     // Xem thời khóa biểu.
     public function schedule(): void

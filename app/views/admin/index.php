@@ -1,103 +1,61 @@
 <?php
-/** @var array $stats */
+declare(strict_types=1);
 
-$totalUsers = (int) ($stats['total_users'] ?? 0);
-$totalCourses = (int) ($stats['total_courses'] ?? 0);
-$totalClasses = (int) ($stats['total_classes'] ?? 0);
+$e = static fn ($value): string => htmlspecialchars((string) ($value ?? ''), ENT_QUOTES, 'UTF-8');
+$baseUrl = isset($baseUrl) && is_string($baseUrl) && $baseUrl !== ''
+    ? rtrim($baseUrl, '/') . '/'
+    : (defined('BASE_URL') ? rtrim((string) BASE_URL, '/') . '/' : '');
+
+$stats = is_array($stats ?? null) ? $stats : [];
+$usersCount   = (int) ($stats['users'] ?? $usersCount ?? 0);
+$coursesCount = (int) ($stats['courses'] ?? $coursesCount ?? 0);
+$classesCount = (int) ($stats['classes'] ?? $classesCount ?? 0);
+$adminName    = (string) ($_SESSION['full_name'] ?? $_SESSION['username'] ?? 'Quản trị viên');
 ?>
-<!DOCTYPE html>
-<html lang="vi">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Admin - Tổng quan</title>
-    <style>
-* {
-            box-sizing: border-box;
-        }
 
-        body {
-            margin: 0;
-            padding: 24px;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            background-color: #f4f6f9;
-            color: #1e293b;
-        }
+<div class="student-page-heading d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
+    <div>
+        <div class="student-eyebrow mb-2">QUẢN TRỊ HỆ THỐNG</div>
+        <h1 class="student-title mb-1">Tổng quan quản trị viên</h1>
+        <p class="student-subtitle mb-0">Xin chào, <strong><?= $e($adminName) ?></strong></p>
+    </div>
+    <span class="student-meta-pill">Trung tâm Thủ Khoa</span>
+</div>
 
-        .dashboard-container {
-            max-width: 1080px;
-            margin: 0 auto;
-        }
-
-        .dashboard-header {
-            margin-bottom: 24px;
-        }
-
-        .dashboard-title {
-            margin: 0;
-            font-size: 28px;
-            font-weight: 700;
-            color: #0f172a;
-        }
-
-        .dashboard-subtitle {
-            margin: 4px 0 0;
-            font-size: 14px;
-            color: #64748b;
-        }
-
-        .stats-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-            gap: 20px;
-        }
-
-        .stat-card {
-            background-color: #ffffff;
-            border: 1px solid #e2e8f0;
-            border-radius: 12px;
-            padding: 20px 24px;
-            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
-        }
-
-        .stat-label {
-            font-size: 14px;
-            font-weight: 500;
-            color: #64748b;
-            margin-bottom: 10px;
-        }
-
-        .stat-value {
-            font-size: 32px;
-            font-weight: 700;
-            color: #2563eb;
-            line-height: 1.2;
-        }
-    </style>
-</head>
-<body>
-    <div class="dashboard-container">
-        <div class="dashboard-header">
-            <h1 class="dashboard-title">Trang quản trị</h1>
-            <p class="dashboard-subtitle">Tổng quan dữ liệu hệ thống trung tâm tiếng Anh</p>
-        </div>
-
-        <div class="stats-grid">
-            <div class="stat-card">
-                <div class="stat-label">Tổng tài khoản</div>
-                <div class="stat-value"><?= $totalUsers ?></div>
-            </div>
-
-            <div class="stat-card">
-                <div class="stat-label">Tổng khóa học</div>
-                <div class="stat-value"><?= $totalCourses ?></div>
-            </div>
-
-            <div class="stat-card">
-                <div class="stat-label">Tổng lớp học</div>
-                <div class="stat-value"><?= $totalClasses ?></div>
-            </div>
+<div class="row g-3 mb-4">
+    <div class="col-12 col-md-4">
+        <div class="student-stat h-100">
+            <div class="student-stat-label mb-2">Tài khoản hệ thống</div>
+            <div class="student-stat-value"><?= $usersCount ?></div>
+            <div class="small text-secondary mt-1">Admin, giáo viên, học viên, phụ huynh</div>
         </div>
     </div>
-</body>
-</html>
+    <div class="col-12 col-md-4">
+        <div class="student-stat h-100">
+            <div class="student-stat-label mb-2">Khóa học</div>
+            <div class="student-stat-value"><?= $coursesCount ?></div>
+            <div class="small text-secondary mt-1">Danh mục khóa học đã tạo</div>
+        </div>
+    </div>
+    <div class="col-12 col-md-4">
+        <div class="student-stat h-100">
+            <div class="student-stat-label mb-2">Lớp học</div>
+            <div class="student-stat-value"><?= $classesCount ?></div>
+            <div class="small text-secondary mt-1">Đang vận hành trên hệ thống</div>
+        </div>
+    </div>
+</div>
+
+<section class="card-clean p-3 p-lg-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+            <h2 class="student-section-title mb-0">Quản lý nhanh</h2>
+            <div class="small text-secondary">Truy cập các phân hệ quản trị chính</div>
+        </div>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-sm btn-outline-secondary" href="<?= $e($baseUrl . 'index.php?controller=admin&action=users') ?>">Quản lý tài khoản</a>
+        <a class="btn btn-sm btn-outline-secondary" href="<?= $e($baseUrl . 'index.php?controller=admin&action=courses') ?>">Quản lý khóa học</a>
+        <a class="btn btn-sm btn-outline-secondary" href="<?= $e($baseUrl . 'index.php?controller=admin&action=classes') ?>">Quản lý lớp học</a>
+    </div>
+</section>
