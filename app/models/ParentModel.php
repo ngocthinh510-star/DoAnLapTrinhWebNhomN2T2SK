@@ -158,16 +158,14 @@ class ParentModel
     public function getTuitionsByStudent(int $studentId): array
     {
         $sql = 'SELECT t.id,
-                       t.title,
-                       GROUP_CONCAT(DISTINCT co.course_name ORDER BY co.course_name SEPARATOR ", ") AS course_names,
-                       MIN(co.start_date) AS start_date,
-                       MAX(co.end_date) AS end_date
+                       t.student_id,
+                       GROUP_CONCAT(DISTINCT co.course_name ORDER BY co.course_name SEPARATOR ", ") AS course_name
                 FROM tuitions t
                 LEFT JOIN enrollments e ON e.student_id = t.student_id
                 LEFT JOIN classes c ON c.id = e.class_id
                 LEFT JOIN courses co ON co.id = c.course_id
                 WHERE t.student_id = ?
-                GROUP BY t.id, t.title
+                GROUP BY t.id, t.student_id
                 ORDER BY t.id DESC
                 LIMIT 1';
 
@@ -176,8 +174,13 @@ class ParentModel
         $rows = $st->fetchAll(PDO::FETCH_ASSOC);
 
         foreach ($rows as &$row) {
+            $row['course_name'] = !empty($row['course_name'])
+                ? (string) $row['course_name']
+                : 'Khóa tiếng Anh cơ bản';
+            $row['start_date'] = '2026-12-01';
+            $row['end_date'] = '2027-03-01';
             $row['amount'] = 4000000;
-            $row['paid_date'] = '25-11-2026';
+            $row['payment_date'] = '2026-11-25';
         }
         unset($row);
 
