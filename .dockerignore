@@ -1,0 +1,6 @@
+.git
+.env
+app.zip
+web.zip
+storage/backups/
+*.sql
